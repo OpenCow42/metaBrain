@@ -16,7 +16,7 @@ Choose a lowercase hyphenated slug and a kind from `note`, `source`, `decision`,
 | PARA (`para`) | File by actionability. Use `--actionability project` for a current outcome with a finish condition, `area` for a continuing responsibility, `resource` for reference material, or `archive` for inactive material. The folders are `projects/`, `areas/`, `resources/`, and `archives/`. Ask when the user's intended use would change the choice and cannot be inferred. |
 | Zettelkasten (`zettelkasten`) | Put single-idea notes and concepts in `zettels/` with a UTC timestamp, a random UUID suffix before the slug, and related-note links. The helper generates the time-sortable, collision-resistant name. Other kinds keep their type folders. |
 
-Apply any more specific project guidance and explain the suggestion with the selected mode and kind or actionability. Check the proposed path and ancestors for collisions, and show them before filing. A suggestion alone performs no writes.
+Treat the helper's output as a proposed spelling. Apply the project guide and [check each proposed component against stored sibling names](../metabrain-wiki-cli/SKILL.md#discover-the-stored-spelling). For example, if the helper suggests `notes/setup.md` and the selected project already files notes in `Notes/`, use `Notes/` and check the leaf there. Explain the suggestion with the selected mode and kind or actionability. A suggestion alone performs no writes.
 
 # Change the mode
 

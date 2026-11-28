@@ -393,6 +393,26 @@ class SkillsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_case_discovery_before_proposing_a_path(self):
+        _, common = self.fixture("empty")
+        cli = [*common, "--no-server"]
+        self.mb(cli, "put", "/projects/metabrain/Notes/Straße.md", "first")
+        self.mb(cli, "put", "/projects/metabrain-tools/readme", "different project")
+
+        def matches(parent, name):
+            rows = self.mb(cli, "list", parent, "--format", "json")
+            return self.skill_script("wiki-cli", "case-matches.py", "--", name, stdin=json.dumps(rows))
+
+        self.assertEqual(matches("/projects", "MetaBrain"), ["/projects/metabrain"])
+        self.assertEqual(matches("/projects/metabrain", "notes"), ["/projects/metabrain/Notes"])
+        self.assertEqual(matches("/projects/metabrain/Notes", "STRASSE.md"), ["/projects/metabrain/Notes/Straße.md"])
+        self.assertEqual(matches("/projects/metabrain/Notes", "new.md"), [])
+        self.mb(cli, "put", "/projects/MetaBrain/other", "second")
+        self.assertEqual(matches("/projects", "MetaBrain"), ["/projects/MetaBrain", "/projects/metabrain"])
+        failed = self.skill_script("wiki-cli", "case-matches.py", "MetaBrain", stdin="", check=False)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual(failed.stdout, "")
+
     def test_lint_repeated_and_separate_selected_repair(self):
         info, common = self.fixture("initialized")
         cli = [*common, "--no-server"]

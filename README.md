@@ -652,6 +652,13 @@ release. Older binaries use case-folded tree keys, which can produce incorrect
 tree listings or exports and damage the derived index if used to write to the
 upgraded store.
 
+To discover an existing spelling before creating a path, list the immediate
+children of its known parent with `mb list /projects --format json`. Compare the
+proposed name against each complete child name ignoring case. For a unique
+match, continue from the returned path. When several spellings match, select
+the intended exact path before writing. The wiki skills use this procedure for
+both project roots and proposed note paths.
+
 Implemented behavior includes:
 
 - Async `MetaBrainStore` facade over one explicit store path.

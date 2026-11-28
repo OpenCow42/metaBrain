@@ -5,7 +5,7 @@ description: Set up or adopt of a metaBrain project wiki, load its rules, or rou
 
 # Select the wiki
 
-- Establish the store, connection, and absolute virtual project root below `/`. Use the user's selection or a clearly established selection for this task. Normalize path separators and trailing slashes, reject dot segments, and use the exact root plus a slash to establish descendants. Confirm ambiguous selections before scanning or writing. Use `metabrain-wiki-cli` for connection and read commands.
+- Establish the store, connection, and absolute virtual project root below `/`. Use the user's selection or a clearly established selection for this task. When inferring a root or creating wiki paths, [check sibling names for case variants](../metabrain-wiki-cli/SKILL.md#discover-the-stored-spelling) before treating a path as new. Normalize path separators and trailing slashes, reject dot segments, and use the selected exact root plus a slash to establish descendants.
 - Read the virtual `/AGENTS.md`, then `<root>/AGENTS.md` if present. Preserve both documents. Read `<root>/_wiki/config.json` when present and use its version and mode. Treat unreadable documents, connection failures, and malformed configuration as errors. A missing optional guide is fine.
 - Verify the selected store exists before inspecting it. A missing store requires a separate initialization request. Use the selected store and connection for the whole workflow. Network research requires the user's authorization. Routing, setup, and adoption use local store inspection.
 

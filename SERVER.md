@@ -502,7 +502,12 @@ ID to reopen a citation after a move.
 }
 ```
 
-Response is an array of `ListOutput`.
+Response is an array of `ListOutput`. For name discovery, send the exact parent
+path with `recursive` and `directoriesOnly` both false. Compare each returned
+`name` to the proposed child name ignoring case and retain every matching
+`path` in its stored spelling. For example, a listing of `/projects` can return
+both `/projects/metaBrain` and `/projects/metabrain`. A create with an expected
+version of zero guards only the exact target spelling.
 
 `POST /v1/tree`
 

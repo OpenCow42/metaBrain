@@ -16,12 +16,28 @@ MB=(mb --store "$store" --no-server)
 # For an explicitly chosen local daemon, use this array instead:
 # MB=(mb --store "$store" --server "$endpoint")
 "${MB[@]}" get /AGENTS.md --format json
+# Resolve an inferred root as described below before using it.
 "${MB[@]}" get "$root/AGENTS.md" --format json
 "${MB[@]}" get "$root/_wiki/config.json" --format json
 "${MB[@]}" list "$root" --recursive --format json
 ```
 
 Normalize separators and reject dot segments in the virtual root. Read both virtual guides when present and load the config body when available. Distinguish an optional document missing from a failed connection. These commands work on projects before setup. Use `mb help COMMAND` without the store and connection flags for local command help.
+
+# Discover the stored spelling
+
+Before inferring a project root or proposing a new path, start at the nearest established exact parent (or `/`). List its immediate children, including documents and folders. From this skill directory, the following example looks for `MetaBrain` under `/projects`. The helper matches the **whole child name** by Unicode case folding and returns each matching path exactly as stored.
+
+```bash
+set -o pipefail
+"${MB[@]}" list /projects --format json | python3 scripts/case-matches.py -- MetaBrain
+```
+
+- One match supplies the spelling for an inferred name. Continue from that path for the next component. For an existing note, read it and check that it is the intended destination before proposing an edit.
+- With multiple matches, use an exact path already selected by the user or project guide. Otherwise show the matching paths and ask which to use, even if the agent's guess matches one exactly.
+- With zero matches after a successful listing, the remaining components can be proposed as new. A distinct case variant is also possible when the user deliberately requests it. Surface listing errors before proceeding.
+
+Once the destination is selected, use its exact spelling for reads, writes, links, and search prefixes. For fixed wiki paths such as `_wiki/config.json`, report an existing differently spelled entry as a setup conflict.
 
 # Inspect evidence and links
 

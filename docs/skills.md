@@ -37,6 +37,8 @@ Start a session in the selected project with a current `mb` on your executable s
 
 Ask the wiki skill to set up or preview setup, giving it an existing store path and a virtual project root below `/`, such as `/projects/storage-review`. Direct access uses `--no-server`. For a daemon-backed store, give the Unix socket or loopback endpoint explicitly. The skill uses the selected connection and reads the store's virtual `/AGENTS.md` and the project's optional `AGENTS.md`.
 
+When an agent proposes `/projects/MetaBrain`, the skills first list the children of `/projects`. If only `metabrain` matches, the agent uses that stored spelling. If both `metaBrain` and `metabrain` exist, an exact selection from the user or project guide settles the choice. Otherwise the agent presents both paths. The same check applies to new folder and note names inside the project. [Skill commands](../skills/metabrain-wiki-cli/SKILL.md#discover-the-stored-spelling)
+
 The preview proposes missing documents, preserves existing project content and custom guidance, and reports occupied reserved paths. A usable Markdown `index.md` can be adopted as-is. The workflow stops for an invalid configuration or incompatible reserved paths. Review the proposed operation before authorizing apply.
 
 | Virtual path under the project root | Purpose |
