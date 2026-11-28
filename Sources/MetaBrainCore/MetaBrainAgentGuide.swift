@@ -11,11 +11,11 @@ enum MetaBrainAgentGuide {
 
         Check what the project already knows. Start with a path, tag, or metadata filter. Use `--view refs` to shortlist documents and `--view evidence` when you need verbatim passages for an answer.
 
-        Virtual paths are case-sensitive. Before inferring a project or creating a note, list the nearest known parent (for example, `mb list /projects --format json`) and compare whole child names ignoring case. Use a unique match's stored spelling for each component. If several spellings exist, follow an exact path already selected by the user or project guide, or ask which one they intend. A missing exact lookup can have a differently capitalized sibling.
+        Before creating or updating a note, search by name or topic in the selected project. Search terms ignore case and returned paths preserve the stored spelling. Use a verified exact project prefix with a trailing slash. For an update, read the intended result at its exact returned path and use that path with the version you read. For a creation, list the parent folder and compare the proposed filename with every sibling ignoring case. To resolve an inferred folder name, list the nearest known parent (for example, `mb list /projects --format json`) and follow the stored spelling for each component. When several spellings match, follow an exact selection from the user or project guide, or ask which one they intend.
 
         ```sh
         mb search --tag storage --meta status=current --view refs --limit 5
-        mb search "nightly backups" --path-prefix /policies --view evidence --max-tokens 512
+        mb search "nightly backups" --path-prefix /policies/ --view evidence --max-tokens 512
         ```
 
         ## 2. Verify and cite the passage
@@ -76,6 +76,6 @@ enum MetaBrainAgentGuide {
 
         Use `mb man search` for CLI options. Use `mb ensure-guide` to install this guide in an existing store that lacks it.
         """ + "\n",
-        metadata: ["guide-revision": "11"]
+        metadata: ["guide-revision": "12"]
     )
 }

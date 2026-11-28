@@ -26,7 +26,15 @@ Normalize separators and reject dot segments in the virtual root. Read both virt
 
 # Discover the stored spelling
 
-Before inferring a project root or proposing a new path, start at the nearest established exact parent (or `/`). List its immediate children, including documents and folders. From this skill directory, the following example looks for `MetaBrain` under `/projects`. The helper matches the **whole child name** by Unicode case folding and returns each matching path exactly as stored.
+Before creating or updating a note, search the selected project by name or distinctive topic words. Search terms are case-insensitive. The `--path-prefix` filter is case-sensitive, so use the project's verified spelling and trailing slash.
+
+```bash
+"${MB[@]}" search "$query" --path-prefix "$root/" --view refs --limit 8
+```
+
+For an update, take the selected result's `path` verbatim, read it with `mb get PATH --format json`, and verify its identity and contents. Use that same path in the update with the ID and version just read. Respect an explicitly selected target. If several notes fit and the user or project guide hasn't identified one, ask which to update.
+
+Before creating a note, list its immediate parent and check the proposed filename against **all** siblings, including folders. Ranked search can omit a sibling even when it returns other relevant notes. If an ancestor's spelling is uncertain, start at the nearest known exact parent and repeat for each component. The same check resolves an inferred project root before the scoped search. From this skill directory, the following example compares the whole name by Unicode case folding and returns every matching path exactly as stored.
 
 ```bash
 set -o pipefail

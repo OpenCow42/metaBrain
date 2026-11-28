@@ -7,7 +7,7 @@ description: Suggest a destination using the selected wiki filing mode or change
 
 Pin the existing store, connection, and virtual root with [the wiki router](../metabrain-wiki/SKILL.md). Read both guides and inspect the exact config path. An absent config selects Generic for suggestions. A connection failure, a folder at the config path, malformed JSON, an unsupported version, or an unrecognized mode blocks the workflow.
 
-Choose a lowercase hyphenated slug and a kind from `note`, `source`, `decision`, `map`, `concept`, `entity`, and `session`. From this skill directory, use `python3 scripts/suggest.py --project "$root" --slug "$slug" --kind "$kind" --config-stdin`, passing the exact config body on standard input. Use `--absent-config` instead only after confirming absence. Use the following filing rules under the virtual root:
+Search the selected project for the name or topic first. If the intended note already exists, suggest its exact returned path. When a new note is appropriate, choose a lowercase hyphenated slug and a kind from `note`, `source`, `decision`, `map`, `concept`, `entity`, and `session`. From this skill directory, use `python3 scripts/suggest.py --project "$root" --slug "$slug" --kind "$kind" --config-stdin`, passing the exact config body on standard input. Use `--absent-config` instead only after confirming absence. The following filing rules apply under the virtual root.
 
 | Mode | Suggested filing |
 | --- | --- |

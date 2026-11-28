@@ -413,6 +413,41 @@ class SkillsTest(unittest.TestCase):
         self.assertNotEqual(failed.returncode, 0)
         self.assertEqual(failed.stdout, "")
 
+    def test_search_first_update_and_parent_checked_creation(self):
+        info, common = self.fixture("initialized")
+        cli = [*common, "--no-server"]
+        root = info["project"]
+        parent = root + "/Notes"
+        existing = parent + "/RunBook.md"
+        self.mb(cli, "put", existing, "Keep This Spelling.")
+        self.mb(cli, "put", root + "-other/RunBook.md", "Other project.")
+
+        def search(query):
+            result = self.mb(cli, "search", query, "--path-prefix", root + "/", "--view", "evidence")
+            return result["items"]
+
+        hits = search("RUNBOOK")
+        self.assertEqual([(hit["path"], hit["text"]) for hit in hits], [(existing, "Keep This Spelling.")])
+        path = hits[0]["path"]
+        current = self.mb(cli, "get", path)
+        self.assertEqual(search("maintenancewindow"), [])
+        listing = json.dumps(self.mb(cli, "list", parent, "--format", "json"))
+        self.assertEqual(self.skill_script("wiki-cli", "case-matches.py", "runbook.md", stdin=listing), [path])
+        name = "MaintenanceWindow.md"
+        self.assertEqual(self.skill_script("wiki-cli", "case-matches.py", name, stdin=listing), [])
+        new_path = parent + "/" + name
+        preview = self.inspect_operation(cli, root, str(uuid.uuid4()), [
+            self.proposed_note(path, "Updated runbook.", current),
+            self.proposed_note(new_path, "New note."),
+        ])
+        self.assert_observed_targets(preview, {path: current, new_path: None})
+        self.apply_preview(cli, preview)
+        updated = self.mb(cli, "get", path)
+        self.assertEqual((updated["documentID"], updated["version"]), (current["documentID"], current["version"] + 1))
+        self.assertEqual(self.mb(cli, "get", new_path)["version"], 1)
+        paths = [row["path"] for row in self.mb(cli, "list", parent, "--format", "json")]
+        self.assertCountEqual(paths, [existing, new_path])
+
     def test_lint_repeated_and_separate_selected_repair(self):
         info, common = self.fixture("initialized")
         cli = [*common, "--no-server"]

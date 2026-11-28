@@ -652,8 +652,10 @@ release. Older binaries use case-folded tree keys, which can produce incorrect
 tree listings or exports and damage the derived index if used to write to the
 upgraded store.
 
-To discover an existing spelling before creating a path, list the immediate
-children of its known parent with `mb list /projects --format json`. Compare the
+Before creating or updating a note, search by name or topic within the verified
+project prefix. Search terms ignore case. For an update, read the intended
+result and use its exact returned `path` and current version. For a new note
+or folder, list its immediate parent (for example, `mb list /projects --format json`). Compare the
 proposed name against each complete child name ignoring case. For a unique
 match, continue from the returned path. When several spellings match, select
 the intended exact path before writing. The wiki skills use this procedure for
