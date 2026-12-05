@@ -667,6 +667,7 @@ check_wiki_preview() {
 check_wiki_preview "$TMP_DIR/wiki-preview-direct/store.leveldb" "${METABRAIN[@]}" --no-server
 python3 Tests/MetaBrainCLITests/source-capture.py "$TMP_DIR/capture-direct/store.leveldb" "${METABRAIN[@]}" --no-server
 python3 Tests/MetaBrainCLITests/claim-evidence.py "$TMP_DIR/claims-direct/store.leveldb" "${METABRAIN[@]}" --no-server
+python3 Tests/MetaBrainCLITests/operation-history.py "$TMP_DIR/history-direct/store.leveldb" "${METABRAIN[@]}" --no-server
 
 GUIDED_STORE="$TMP_DIR/guided.leveldb"
 "${METABRAIN[@]}" init --no-server --store "$GUIDED_STORE" >/dev/null
@@ -1487,6 +1488,7 @@ python3 Tests/MetaBrainCLITests/reference-validation.py "$TMP_DIR/references-dae
 check_wiki_preview "$TMP_DIR/wiki-preview-daemon/store.leveldb" "${METABRAIN[@]}" --server "$SERVER_SOCKET"
 python3 Tests/MetaBrainCLITests/source-capture.py "$TMP_DIR/capture-daemon/store.leveldb" "${METABRAIN[@]}" --server "$SERVER_SOCKET"
 python3 Tests/MetaBrainCLITests/claim-evidence.py "$TMP_DIR/claims-daemon/store.leveldb" "${METABRAIN[@]}" --server "$SERVER_SOCKET"
+python3 Tests/MetaBrainCLITests/operation-history.py "$TMP_DIR/history-daemon/store.leveldb" "${METABRAIN[@]}" --server "$SERVER_SOCKET"
 
 check_recall "$TMP_DIR/recall-daemon/store.leveldb" "${METABRAIN[@]}" --server "$SERVER_SOCKET"
 python3 Tests/MetaBrainCLITests/citation-search.py "$TMP_DIR/citations-daemon/store.leveldb" "${METABRAIN[@]}" --server "$SERVER_SOCKET"

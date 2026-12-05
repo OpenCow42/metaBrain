@@ -235,6 +235,20 @@ mb operation apply preview.json
 
 Inspection records the canonical store path, store identity, expected document IDs and versions, and a SHA-256 digest. Apply uses the reviewed file. Changed targets cause a conflict before any proposed note is written. After a lost response, submit the **same preview** to recover the committed receipt, even if the documents have since changed. The CLI reads these files locally in either connection mode.
 
+### Review and undo wiki maintenance
+
+Enable autonomous maintenance with the wiki skill and select the managed sources and pages. During ingest the agent updates the affected synthesis, citations and catalog as a single operation. To see the impact of a source change, run the following against the same store and connection. Replace `UUID` with an ID from history.
+
+```sh
+mb operation changes /projects/atlas
+mb operation history --project /projects/atlas
+mb operation review UUID --project /projects/atlas
+mb operation undo UUID --project /projects/atlas > undo-preview.json
+mb operation apply undo-preview.json
+```
+
+Review includes the receipt, before and after revision numbers, retained snapshots, current page and line edits. Undo creates a preview for a new operation. Applying it preserves independent later edits, retires newly created pages with `wiki-status=retired`, and preserves original evidence and append-only wiki logs. Overlapping edits, revisions outside retention, and unsupported legacy receipts produce an explanation. Inspect the preview after a conflict and replan on current revisions. Retry the identical apply after an uncertain response. [Maintenance skill and checkpoints](skills/metabrain-wiki/references/maintenance.md)
+
 ### Record claims and evidence
 
 Use a project operation to attach claims to a decision note. Each claim has its own ID, state, and supporting or contradicting versioned passages. The CLI and daemon return claims on current and historical reads. Run `mb lint PROJECT --format text` to check whether the cited passages and source assessments still support the recorded decision. [Worked example and acceptance rules](docs/claim-evidence.md)

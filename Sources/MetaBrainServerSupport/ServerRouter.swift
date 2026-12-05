@@ -107,6 +107,22 @@ public struct ServerRouter: Sendable {
             }
         case (_, "/v1/patch"):
             return methodNotAllowed(request, allowedMethod: "POST")
+        case (.post, "/v1/operation-undo"):
+            return await routeStoreOperation(request) { storeServer in
+                try await storeServer.previewUndo(decode(OperationSelection.self, from: request))
+            }
+        case (.post, "/v1/wiki-changes"):
+            return await routeStoreOperation(request) { storeServer in
+                try await storeServer.wikiChanges(decode(WikiChangeQuery.self, from: request))
+            }
+        case (.post, "/v1/operation-review"):
+            return await routeStoreOperation(request) { storeServer in
+                try await storeServer.reviewOperation(decode(OperationSelection.self, from: request))
+            }
+        case (.post, "/v1/operation-history"):
+            return await routeStoreOperation(request) { storeServer in
+                try await storeServer.operationHistory(decode(DocumentPath.self, from: request))
+            }
         case (.post, "/v1/operation-inspect"):
             return await routeStoreOperation(request) { storeServer in
                 try await storeServer.inspectOperation(decode(ProjectOperation.self, from: request))
@@ -119,7 +135,8 @@ public struct ServerRouter: Sendable {
             return await routeStoreOperation(request) { storeServer in
                 try await storeServer.applyOperation(decode(OperationPreview.self, from: request))
             }
-        case (_, "/v1/operation-inspect"), (_, "/v1/operation-check-citations"), (_, "/v1/operation-apply"):
+        case (_, "/v1/wiki-changes"), (_, "/v1/operation-review"), (_, "/v1/operation-history"), (_, "/v1/operation-undo"),
+             (_, "/v1/operation-inspect"), (_, "/v1/operation-check-citations"), (_, "/v1/operation-apply"):
             return methodNotAllowed(request, allowedMethod: "POST")
         case (.post, "/v1/source-stage-chunk"):
             return await routeStoreOperation(request) { storeServer in

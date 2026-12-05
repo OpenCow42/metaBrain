@@ -323,6 +323,17 @@ Use 1 MiB chunks, with a possibly shorter final chunk. An empty file has an empt
 
 The `/v1/get` and `/v1/get-version` results can include `claims`, `sourceProfile`, and `sourceCapture`. Claims use the same stable document IDs and retained references as passage retrieval. Project inspection returns an ordered `creations` array with the proposed path and document ID for each new note. Lint findings of kind `claimEvidence` include `claimID`, `evidenceIssue`, `message`, and the specific `evidenceRef` when applicable. [Claim request example](docs/claim-evidence.md)
 
+### Wiki maintenance and recovery
+
+| POST route | JSON request | Response |
+| --- | --- | --- |
+| `/v1/wiki-changes` | `WikiChangeQuery` with a project path, optional prior checkpoint and optional completed operation UUID | `WikiChangeReport` with changed ID/path/revision pairs, citing pages, catalog candidates, retention policies and a store-bound checkpoint |
+| `/v1/operation-history` | A project path such as `{"rawValue":"/projects/atlas"}` | Array of scoped receipts in commit order |
+| `/v1/operation-review` | `{"project":{"rawValue":"/projects/atlas"},"operationID":"UUID"}` | Receipt, correction UUID if present, retained before/after and current documents, and line edits |
+| `/v1/operation-undo` | Same selection as review | Citation-checked `OperationPreview` for `/v1/operation-apply` |
+
+A before-version of zero identifies a creation. An absent snapshot for a nonzero version means it is unavailable. A missing current page can also mean it moved outside the selected project. Legacy receipts that include the matching wiki operation note are discoverable by project. They have no commit timestamp. Generic legacy receipts did not store their original project root. Retention and deletion still govern which document revisions can be reopened.
+
 For project writes, `POST /v1/operation-inspect` accepts a `ProjectOperation` and returns the full `OperationPreview`. Send the same payload to `POST /v1/operation-check-citations` to include `citationChecks`, each with a link occurrence and its resolved passage when applicable. Checked inspection also returns `referenceChecks` and a `referenceGuard` covering new references and links affected by changed targets. Apply checks that the reference results still match and rejects newly broken references. Ordinary inspections omit those fields, and older previews remain readable. The daemon never sends HTTP probes. `POST /v1/operation-apply` takes that exact preview and returns an `OperationReceipt` with ordered document IDs, versions, and statuses. A malformed operation returns HTTP 400. A stale preview, wrong store, or reused operation ID with different contents returns HTTP 409. The client selects the store on both calls. See the [complete request example](README.md#commit-related-notes-together).
 
 - `POST /v1/ensure-guide` with `{}` installs `/AGENTS.md` in an existing

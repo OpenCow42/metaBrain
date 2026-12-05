@@ -7,7 +7,11 @@ public struct ProjectOperation: Codable, Equatable, Sendable {
     public let project: DocumentPath
     public let documents: [DocumentInput]
 
-    public init(operationID: UUID, project: DocumentPath, documents: [DocumentInput]) {
+    /// An explicit correction of a prior committed operation.
+    public var undoes: UUID?
+
+    public init(operationID: UUID, project: DocumentPath, documents: [DocumentInput], undoes: UUID? = nil) {
+        self.undoes = undoes
         self.operationID = operationID
         self.project = project
         self.documents = documents
@@ -146,6 +150,9 @@ public struct OperationReceipt: Codable, Equatable, Sendable {
     public let operationID: UUID
     public let digest: String
     public let results: [OperationResult]
+    public var project: DocumentPath? = nil
+    public var committedAt: Date? = nil
+    public var undoes: UUID? = nil
 }
 
 public struct OperationResult: Codable, Equatable, Sendable {

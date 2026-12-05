@@ -582,10 +582,89 @@ extension MetaBrainCommand {
         static let configuration = CommandConfiguration(
             commandName: "operation",
             abstract: "Inspect and apply reviewed project writes.",
-            subcommands: [Inspect.self, Apply.self]
+            subcommands: [Inspect.self, Apply.self, History.self, Review.self, Undo.self, Changes.self]
         )
 
         @OptionGroup var storeOptions: StoreOptions
+
+        struct Changes: AsyncParsableCommand {
+            static let configuration = CommandConfiguration(commandName: "changes", abstract: "Compare wiki revisions and find uncataloged pages.")
+            @OptionGroup var storeOptions: StoreOptions
+            @Argument(help: "Virtual project root.") var project: String
+            @Option(help: "JSON checkpoint from a previous changes report.") var since: String?
+            @Option(help: "UUID of the maintenance operation completed against that checkpoint.") var completed: String?
+
+            func run() async throws {
+                let prior = try since.map { try MetaBrainJSON.decoder().decode(WikiCheckpoint.self, from: Data(contentsOf: URL.expandingShellPath($0, isDirectory: false))) }
+                let id = try completed.map { value in
+                    guard let id = UUID(uuidString: value) else { throw ValidationError("Expected a completed operation UUID.") }
+                    return id
+                }
+                let request = try WikiChangeQuery(project: DocumentPath(project), since: prior, completed: id)
+                let result: WikiChangeReport
+                if let client = try storeOptions.serverClient() {
+                    result = try client.post("/v1/wiki-changes", request: request)
+                } else {
+                    result = try await storeOptions.withOpenStore { try await $0.wikiChanges(request) }
+                }
+                try printJSON(result)
+            }
+        }
+
+        struct History: AsyncParsableCommand {
+            static let configuration = CommandConfiguration(commandName: "history", abstract: "List committed operations in the selected project.")
+            @OptionGroup var storeOptions: StoreOptions
+            @Option(help: "Virtual project root.") var project: String
+
+            func run() async throws {
+                let request = try DocumentPath(project)
+                let result: [OperationReceipt]
+                if let client = try storeOptions.serverClient() {
+                    result = try client.post("/v1/operation-history", request: request)
+                } else {
+                    result = try await storeOptions.withOpenStore { try await $0.operationHistory(project: request) }
+                }
+                try printJSON(result)
+            }
+        }
+
+        struct Review: AsyncParsableCommand {
+            static let configuration = CommandConfiguration(commandName: "review", abstract: "Show retained revision pairs and text edits for an operation.")
+            @OptionGroup var storeOptions: StoreOptions
+            @Option(help: "Virtual project root.") var project: String
+            @Argument(help: "UUID of the committed operation.") var id: String
+
+            func run() async throws {
+                guard let uuid = UUID(uuidString: id) else { throw ValidationError("Expected an operation UUID.") }
+                let request = try OperationSelection(project: DocumentPath(project), operationID: uuid)
+                let result: OperationReview
+                if let client = try storeOptions.serverClient() {
+                    result = try client.post("/v1/operation-review", request: request)
+                } else {
+                    result = try await storeOptions.withOpenStore { try await $0.reviewOperation(request) }
+                }
+                try printJSON(result)
+            }
+        }
+
+        struct Undo: AsyncParsableCommand {
+            static let configuration = CommandConfiguration(commandName: "undo", abstract: "Prepare a compensating preview for operation apply.")
+            @OptionGroup var storeOptions: StoreOptions
+            @Option(help: "Virtual project root.") var project: String
+            @Argument(help: "UUID of the committed operation.") var id: String
+
+            func run() async throws {
+                guard let uuid = UUID(uuidString: id) else { throw ValidationError("Expected an operation UUID.") }
+                let request = try OperationSelection(project: DocumentPath(project), operationID: uuid)
+                let result: OperationPreview
+                if let client = try storeOptions.serverClient() {
+                    result = try client.post("/v1/operation-undo", request: request)
+                } else {
+                    result = try await storeOptions.withOpenStore { try await $0.previewUndo(request) }
+                }
+                try printJSON(result)
+            }
+        }
 
         struct Inspect: AsyncParsableCommand {
             static let configuration = CommandConfiguration(

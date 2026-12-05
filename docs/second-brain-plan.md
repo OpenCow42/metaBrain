@@ -6,7 +6,7 @@ Once a project enables autonomous maintenance, supplying a source is enough. The
 
 The core, CLI, and daemon support reviewed atomic writes, recovery of original file bytes, and claims with evidence pinned to retained revisions. The installer includes all 15 skills for both hosts. Use `mb preview` to inspect portable Canvas boards and saved tables without applying a change. MetaBrainExplorer can show the cited passage, open the source at its current path, export the captured original, open notes from Canvas file cards, and preview saved tables beside their source definitions. [Project wiki skills](skills.md) · [CLI workflows](../README.md#capture-and-recover-an-original-file) · [Worked decision example](claim-evidence.md)
 
-The existing acceptance fixture supplies the decision page and its edits. It exercises the storage and citation workflow. The next release must also demonstrate that an agent discovers the affected pages from the sources. The maintenance behavior and product interfaces below are planned. [Current ingest fixture](../Scripts/test-wiki-skills.py)
+The existing acceptance fixture supplies the decision page and its edits. It exercises the storage and citation workflow. The next release must also demonstrate that an agent discovers the affected pages from the sources. The skills now implement the maintenance workflow. The core, CLI and daemon expose change reports, operation history, revision comparisons and guarded undo previews. The release scenario below also requires exercising both agent hosts. [Current ingest fixture](../Scripts/test-wiki-skills.py)
 
 ## How maintenance runs
 

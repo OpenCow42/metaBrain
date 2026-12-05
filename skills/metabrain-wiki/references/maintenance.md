@@ -6,6 +6,14 @@ On a request to enable maintenance, set a clearly labeled **Wiki maintenance** s
 
 An enabled policy authorizes the following work during ingest and active maintenance sessions. Preview, query-only, and audit-only requests stay read-only. Periodic runs require a scheduling request.
 
+## Resume from a committed checkpoint
+
+Run `mb operation changes ROOT` for the first pass. In subsequent sessions find the last maintenance receipt with `mb operation history --project ROOT`. Read its UUID note and extract the original report’s `checkpoint` object into a temporary JSON file. Run `mb operation changes ROOT --since FILE --completed UUID`. The report lists changed, moved and removed pages, current citing pages, and uncataloged Markdown candidates. Apply the project’s scope and protected-section rules to these candidates. A removal calls for reviewing remaining references and explaining missing evidence.
+
+Include the **pre-run** checkpoint as JSON in the operation note's `wiki-checkpoint` metadata when the run produces edits. It describes what the agent actually inspected. Acknowledge the receipt only after apply succeeds or identical replay recovers it. A page revised during the run will still appear on the next comparison. On a scan with no work, the last committed checkpoint remains usable without a wiki write.
+
+Use `operation review` for the original receipt to find its `correctedBy` UUID. Match the original operation's input ID/revision or origin/digest before suppressing a corrected input. Retired notes carry `wiki-status=retired`. Preserve the source and its retained links, exclude the note from the active catalog, and allow materially new input to reopen the issue.
+
 ## Process a change
 
 1. Read the guide, catalog, recent activity and relevant operation records. Compare the observed source ID, path and revision with the last completed run, or the origin and digest for a new file. Check for intervening corrections or retirement. A newer source or human correction may change an earlier answer. Skip an input whose outcome was explicitly undone unless new evidence or the owner reopens it.

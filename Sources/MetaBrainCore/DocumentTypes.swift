@@ -121,6 +121,8 @@ public struct DocumentInput: Codable, Equatable, Sendable {
     public var tags: [String]
     public var metadata: [String: String]
     public var references: [DocumentReference]
+    /// A reviewed full snapshot may explicitly restore absent optional fields.
+    public var replaceInheritedFields: Bool? = nil
     public var retention: VersionRetentionPolicy?
     /// Explicit Markdown opt-in for a document whose path has no `.md` extension.
     /// A replacement with `nil` preserves the prior setting.

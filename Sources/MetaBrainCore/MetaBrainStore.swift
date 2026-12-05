@@ -444,7 +444,7 @@ public final class MetaBrainStore: Sendable {
     }
 
     private static func validateUnreviewedInput(_ input: DocumentInput) throws {
-        guard input.claims == nil else {
+        guard input.claims == nil, input.replaceInheritedFields != true else {
             throw ProjectOperationError.invalid("Write claims through a reviewed project operation.")
         }
         try input.sourceProfile?.validate()
@@ -511,7 +511,8 @@ public final class MetaBrainStore: Sendable {
         prepared: PreparedProjectOperation,
         receiptKey: String
     ) async throws -> OperationReceipt {
-        let receipt = OperationReceipt(operationID: preview.operation.operationID, digest: preview.digest, results: prepared.results)
+        let receipt = OperationReceipt(operationID: preview.operation.operationID, digest: preview.digest, results: prepared.results,
+                                       project: preview.operation.project, committedAt: Date(), undoes: preview.operation.undoes)
         var edit = MetaBrainRecordEdit()
         let stagedIDs = Dictionary(uniqueKeysWithValues: prepared.results.map { ($0.path, $0.documentID) })
         for write in prepared.writes {
@@ -533,6 +534,14 @@ public final class MetaBrainStore: Sendable {
             }
         }
 
+        if let original = receipt.undoes {
+            _ = try await scopedReceipt(original, project: preview.operation.project)
+            let key = "op/undo/" + original.uuidString.lowercased()
+            guard try await rawValue(forKey: key) == nil else {
+                throw ProjectOperationError.conflict("This operation already has a committed undo.")
+            }
+            edit.put(Data(receipt.operationID.uuidString.utf8), for: key)
+        }
         edit.put(try compressedData(receipt), for: receiptKey)
         try Task.checkCancellation()
         try await commit(edit, writeOptions: .init(sync: true))
@@ -1338,10 +1347,8 @@ public final class MetaBrainStore: Sendable {
 
         let updatedClaimProject = existingRecord.claimProject(after: input, in: claimProject)
         var input = input
-        input.markdown = input.markdown ?? existing.markdown
-        input.sourceCapture = input.sourceCapture ?? existing.sourceCapture
-        input.claims = input.claims ?? existing.claims
-        input.sourceProfile = input.sourceProfile ?? existing.sourceProfile
+        input = existingRecord.resolvingInheritedFields(input)
+        input.replaceInheritedFields = nil
         if existing.path.hasMarkdownExtension, !input.path.hasMarkdownExtension, input.markdown == nil {
             input.markdown = true
         }
@@ -2890,7 +2897,7 @@ private struct MetaBrainDocumentRecord: Codable, Equatable, Sendable {
     var claimProject: DocumentPath? = nil
 
     func claimProject(after input: DocumentInput, in reviewProject: DocumentPath?) -> DocumentPath? {
-        guard let claims = input.claims else { return claimProject }
+        guard let claims = input.claims else { return input.replaceInheritedFields == true ? nil : claimProject }
         return claims.isEmpty ? nil : reviewProject
     }
 
@@ -2906,15 +2913,26 @@ private struct MetaBrainDocumentRecord: Codable, Equatable, Sendable {
         )
     }
 
+    func resolvingInheritedFields(_ input: DocumentInput) -> DocumentInput {
+        guard input.replaceInheritedFields != true else { return input }
+        var result = input
+        result.markdown = input.markdown ?? document.markdown
+        result.sourceCapture = input.sourceCapture ?? document.sourceCapture
+        result.claims = input.claims ?? document.claims
+        result.sourceProfile = input.sourceProfile ?? document.sourceProfile
+        return result
+    }
+
     func matches(_ input: DocumentInput, claimProject reviewProject: DocumentPath? = nil) -> Bool {
-        document.path == input.path && document.title == input.title && document.tags == input.tags
+        let resolved = resolvingInheritedFields(input)
+        return document.path == input.path && document.title == input.title && document.tags == input.tags
             && document.metadata == input.metadata && document.references == input.references
             && retention == (input.retention ?? retention) && document.body.utf8.elementsEqual(input.body.utf8)
-            && document.markdown == (input.markdown ?? document.markdown)
-            && document.sourceCapture == (input.sourceCapture ?? document.sourceCapture)
-            && document.claims == (input.claims ?? document.claims)
+            && document.markdown == resolved.markdown
+            && document.sourceCapture == resolved.sourceCapture
+            && document.claims == resolved.claims
             && claimProject == claimProject(after: input, in: reviewProject)
-            && document.sourceProfile == (input.sourceProfile ?? document.sourceProfile)
+            && document.sourceProfile == resolved.sourceProfile
     }
 }
 
@@ -4164,5 +4182,164 @@ extension MetaBrainStore {
             }
         }
         return graph.result
+    }
+}
+
+extension MetaBrainStore {
+    private func scopedReceipt(_ id: UUID, project: DocumentPath) async throws -> OperationReceipt {
+        guard project.rawValue != "/", try DocumentPath(project.rawValue) == project,
+              let record = try await compressedStoredRecord(forKey: MetaBrainKeyspace.operationReceipt(id), as: OperationReceipt.self)
+        else { throw ProjectOperationError.invalid("No such operation in the selected project.") }
+        try record.requireCurrentSchemaVersion(operation: "review project operation")
+        let receipt = record.payload
+        // Legacy receipts lack a project. A wiki's own UUID log identifies its original root.
+        guard receipt.belongs(to: project) else {
+            throw ProjectOperationError.invalid("Cannot establish the operation's project identity.")
+        }
+        return receipt
+    }
+
+    /// Lists receipts with established project scope in commit order. Legacy wiki records sort first.
+    public func operationHistory(project: DocumentPath) async throws -> [OperationReceipt] {
+        try await writes.run {
+            var receipts: [OperationReceipt] = []
+            for key in try await self.scanKeys(withPrefix: "op/receipt/") {
+                if let receipt = try await self.compressedRecord(forKey: key, as: OperationReceipt.self),
+                   receipt.belongs(to: project) {
+                    receipts.append(receipt)
+                }
+            }
+            return receipts.sorted {
+                ($0.committedAt ?? .distantPast, $0.operationID.uuidString) < ($1.committedAt ?? .distantPast, $1.operationID.uuidString)
+            }
+        }
+    }
+
+    /// Loads retained before/after snapshots by stable ID and compares their bodies.
+    public func reviewOperation(_ selection: OperationSelection) async throws -> OperationReview {
+        try await writes.run {
+            let receipt = try await self.scopedReceipt(selection.operationID, project: selection.project)
+            var changes: [OperationRevisionChange] = []
+            for r in receipt.results {
+                let beforeVersion = r.status == .unchanged ? r.version : r.version - 1
+                let ref = DocumentReference.documentID(r.documentID)
+                let before = beforeVersion == 0 ? nil : try await self.retainedDocument(ref, version: beforeVersion)
+                let after = try await self.retainedDocument(ref, version: r.version)
+                let current = try await self.documentRecord(id: r.documentID)?.document
+                let scoped = current.flatMap { $0.path.rawValue.utf8.starts(with: (selection.project.rawValue + "/").utf8) ? $0 : nil }
+                let edits = (before != nil || beforeVersion == 0) && after != nil
+                    ? RevisionTextEdit.diff(before?.body ?? "", after!.body) : []
+                changes.append(OperationRevisionChange(result: r, beforeVersion: beforeVersion, before: before,
+                                                       after: after, current: scoped, edits: edits))
+            }
+            let key = "op/undo/" + selection.operationID.uuidString.lowercased()
+            let corrected = try await self.rawValue(forKey: key).flatMap { UUID(uuidString: String(decoding: $0, as: UTF8.self)) }
+            return OperationReview(receipt: receipt, correctedBy: corrected, changes: changes)
+        }
+    }
+
+    /// Prepares a compensating operation. Applying it uses the usual version and citation guards.
+    public func previewUndo(_ selection: OperationSelection) async throws -> OperationPreview {
+        let review = try await reviewOperation(selection)
+        if let prior = review.correctedBy {
+            throw ProjectOperationError.conflict("Already corrected by operation \(prior.uuidString).")
+        }
+        let root = selection.project.rawValue
+        let logPrefix = root + "/_wiki/operations/"
+        let recentPath = try DocumentPath(root + "/_wiki/recent.md")
+        let wiki = review.changes.contains { $0.result.path.rawValue.hasPrefix(logPrefix) }
+        var docs: [DocumentInput] = []
+        var expected: [OperationTarget] = []
+        let id = UUID()
+        let recordPath = try DocumentPath(logPrefix + id.uuidString.lowercased() + ".md")
+        for change in review.changes where change.result.status != .unchanged {
+            let path = change.result.path
+            if path.rawValue.hasPrefix(logPrefix) || (wiki && path == recentPath) { continue }
+            let input = try change.inverse()
+            docs.append(input)
+            expected.append(OperationTarget(path: input.path, documentID: change.result.documentID, version: change.current!.currentVersion))
+        }
+        if wiki {
+            let original = selection.operationID.uuidString.lowercased()
+            let body = "# Undo wiki operation\n\nCorrected operation \(original).\n"
+            docs.append(DocumentInput(path: recordPath, body: body, metadata: ["wiki-operation": "undo", "undoes": original]))
+            expected.append(OperationTarget(path: recordPath, documentID: nil, version: 0))
+            if let recent = try await getDocument(.path(recentPath), trackingRead: false) {
+                docs.append(DocumentInput(path: recentPath, title: recent.title, body: recent.body + "\n- [[\(recordPath)|Undo \(original)]]\n",
+                                          tags: recent.tags, metadata: recent.metadata, references: recent.references))
+                expected.append(OperationTarget(path: recentPath, documentID: recent.id, version: recent.currentVersion))
+            }
+        }
+        let undo = ProjectOperation(operationID: id, project: selection.project, documents: docs, undoes: selection.operationID)
+        let preview = try await inspectOperation(undo, checkCitations: true)
+        guard expected == preview.targets else { throw ProjectOperationError.conflict("Documents changed while preparing undo.") }
+        return preview
+    }
+}
+
+extension MetaBrainStore {
+    /// Compares the project's current path and revision inventory with a previous consistent read.
+    public func wikiChanges(_ query: WikiChangeQuery) async throws -> WikiChangeReport {
+        try await writes.run {
+            let identity = try self.operationStoreIdentity.get()
+            let project = query.project
+            guard project.rawValue != "/", try DocumentPath(project.rawValue) == project else {
+                throw ProjectOperationError.invalid("Select a normalized project below /.")
+            }
+            var prior: [DocumentID: WikiPageRevision] = [:]
+            if let checkpoint = query.since {
+                guard checkpoint.project == project, checkpoint.storeIdentity == identity else {
+                    throw ProjectOperationError.invalid("Checkpoint belongs to another store or project.")
+                }
+                for page in checkpoint.pages {
+                    guard page.path.rawValue.utf8.starts(with: (project.rawValue + "/").utf8),
+                          prior.updateValue(page, forKey: page.documentID) == nil else {
+                        throw ProjectOperationError.invalid("Invalid checkpoint page.")
+                    }
+                }
+            }
+            let admin = project.rawValue + "/_wiki/"
+            let index = try DocumentPath(project.rawValue + "/index.md")
+            let guide = try DocumentPath(project.rawValue + "/AGENTS.md")
+            func managed(_ path: DocumentPath) -> Bool {
+                path != project && path != index && path != guide && !path.rawValue.utf8.starts(with: admin.utf8)
+            }
+            if let id = query.completed {
+                for r in try await self.scopedReceipt(id, project: project).results where managed(r.path) {
+                    prior[r.documentID] = WikiPageRevision(documentID: r.documentID, path: r.path, version: r.version)
+                }
+            }
+            try await self.ensureCitationIndex()
+            let catalogID = try await self.documentID(forPath: index)
+            var catalog: Set<DocumentID> = []
+            if let catalogID {
+                catalog = Set(try await self.outboundReferences(from: catalogID))
+            }
+            var documents: [StoredDocument] = []
+            var retention: [String: VersionRetentionPolicy] = [:]
+            for entry in try await self.listDirectory(path: project, recursive: true) where managed(entry.path) {
+                if let id = entry.documentID, let record = try await self.documentRecord(id: id) {
+                    documents.append(record.document)
+                    retention[record.document.path.rawValue] = record.retention
+                }
+            }
+            documents.sort { $0.path < $1.path }
+            let pages = documents.map { WikiPageRevision(documentID: $0.id, path: $0.path, version: $0.currentVersion) }
+            let paths = Dictionary(uniqueKeysWithValues: pages.map { ($0.documentID, $0.path) })
+            var changes: [WikiPageChange] = []
+            for page in pages {
+                let previous = prior.removeValue(forKey: page.documentID)
+                if previous == page { continue }
+                var affected = Set(try await self.inboundReferences(to: page.documentID))
+                affected.formUnion(try await self.graphIDs(at: MetaBrainKeyspace.graphClaimInPrefix(page.documentID)))
+                changes.append(WikiPageChange(before: previous, after: page, citingPages: affected.compactMap { paths[$0] }.sorted()))
+            }
+            for removed in prior.values.sorted(by: { $0.path < $1.path }) {
+                changes.append(WikiPageChange(before: removed, after: nil, citingPages: []))
+            }
+            let missing = documents.filter { $0.isMarkdown && $0.metadata["wiki-status"] != "retired" && !catalog.contains($0.id) }
+            let checkpoint = WikiCheckpoint(storeIdentity: identity, project: project, pages: pages)
+            return WikiChangeReport(checkpoint: checkpoint, changes: changes, missingFromCatalog: missing.map(\.path), retention: retention)
+        }
     }
 }

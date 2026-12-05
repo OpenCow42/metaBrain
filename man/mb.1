@@ -73,6 +73,20 @@ Use
 .Fl Fl check-external
 with an explicit scope to probe public HTTP(S) destinations using curl from this CLI.
 .Sh PROJECT OPERATIONS
+.Cm mb operation history Fl -project Ar root
+.Pp
+.Cm mb operation review Ar uuid Fl -project Ar root
+.Pp
+.Cm mb operation undo Ar uuid Fl -project Ar root
+.Pp
+Undo prints a citation-checked compensating preview for operation apply.
+Review shows retained revisions, current content and zero-based line edits.
+.Pp
+.Cm mb operation changes Ar root Op Fl -since Ar checkpoint.json Op Fl -completed Ar uuid
+.Pp
+Compare project revisions and moved paths, list citing pages, catalog omissions and current retention.
+Save the report's checkpoint object and acknowledge the completed operation to skip its own revisions.
+.Pp
 .Cm mb operation inspect Ar operation.json
 prints a JSON preview containing the project, full document replacements, target identities and versions, and a digest.
 Use

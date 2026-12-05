@@ -151,6 +151,22 @@ public actor MetaBrainStoreServer {
         return .patch(PatchOutput(document))
     }
 
+    public func wikiChanges(_ query: WikiChangeQuery) async throws -> WikiChangeReport {
+        try await store.wikiChanges(query)
+    }
+
+    public func operationHistory(_ project: DocumentPath) async throws -> [OperationReceipt] {
+        try await store.operationHistory(project: project)
+    }
+
+    public func reviewOperation(_ request: OperationSelection) async throws -> OperationReview {
+        try await store.reviewOperation(request)
+    }
+
+    public func previewUndo(_ request: OperationSelection) async throws -> OperationPreview {
+        try await store.previewUndo(request)
+    }
+
     public func inspectOperation(_ operation: ProjectOperation, checkCitations: Bool = false) async throws -> OperationPreview {
         try await store.inspectOperation(operation, checkCitations: checkCitations)
     }

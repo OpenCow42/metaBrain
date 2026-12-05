@@ -573,3 +573,9 @@ common-term candidate.
 ### Document graph reads
 
 A note graph scans indexed adjacency prefixes for the center and the visited first-hop neighbors, then gathers connections among the selected nodes. A folder graph scans document path aliases under one prefix. Title filtering reads lightweight graph records for the scoped IDs. Hiding unlinked notes also checks adjacency against the filtered set before admitting a node. These scans can inspect more candidates than the 200-node and 500-connection response limits. Ordinary anchors may require parsing the current target body once per query. Retained passages are loaded on demand. The first citation layout upgrade scans current document records and writes the derived graph records and reverse keys.
+
+## Maintenance changes and history
+
+A change report reads current records below one project and holds its page inventory while comparing with the prior checkpoint. For each changed page it scans incoming link and claim indexes. Catalog coverage reads the index's outgoing edges. The JSON checkpoint and retention map grow with the number of project pages. Navigation and operation logs are excluded from the input inventory.
+
+History scans stored operation receipts and sorts the matching project rows. Review reads at most two historical snapshots and one current document per target. Body diffs use Swift collection differences on UTF-8 lines. Worst-case diff work is quadratic in the total lines compared. Undo compares later edits against the inverse, rebases disjoint hunks, and performs ordinary citation-checked inspection. The guarded apply has the same atomic batch and replay costs as other project operations.
