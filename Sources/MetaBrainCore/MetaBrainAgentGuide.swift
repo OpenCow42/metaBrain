@@ -70,6 +70,8 @@ enum MetaBrainAgentGuide {
 
         Use the same store, daemon endpoint or direct connection, and project root for the rest of the task. Keep the wiki's operation entry with the changes it describes in the reviewed operation.
 
+        Ask the wiki skill to enable autonomous maintenance for a project. Its project guide records the scope. On ingest the agent follows the catalog and evidence, updates affected summaries and navigation in one versioned operation, and records the reason. Ask what changed to inspect retained revisions, or ask to undo an operation to prepare a compensating edit. Pause maintenance through the same skill.
+
         For example, ask `metabrain-wiki-ingest` to capture two design reviews and save a decision that cites both. The skill verifies the proposed citations, applies one versioned operation, and reports the result. In a fresh session, ask `metabrain-wiki-query` for a Deep answer using the same project root. It can reopen both retained passages, connect related notes, and identify unresolved disagreement. Ask `metabrain-save` separately if you want to preserve a specific conclusion.
 
         Use `mb preview /projects/atlas/decisions.base --project /projects/atlas` to preview a saved table. Pass `--body-file` to inspect a local draft before proposing any store changes. The same command checks JSON Canvas boards.

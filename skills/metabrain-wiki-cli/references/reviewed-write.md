@@ -1,6 +1,6 @@
 # Versioned wiki writes
 
-A request to ingest, save, set up, edit, or repair authorizes the corresponding versioned writes within the selected project. A request to preview, inspect, audit, or plan is read-only. Ask only when the store, scope, or intended change cannot be determined, or when a separate destructive action is required.
+A request to ingest, save, set up, edit, or repair authorizes the corresponding versioned writes within the selected project. An enabled project maintenance policy also authorizes in-scope edits during ingest and maintenance runs. A request to preview, inspect, audit, or plan is read-only. Ask only when the store, scope, or intended change cannot be determined, or when a separate destructive action is required.
 
 Use the pinned store and connection from [the CLI skill](../SKILL.md). Read the wiki config and guides. For ingest and save, use an initialized wiki with a valid config, Markdown `index.md` and `_wiki/recent.md`, and room for a new document below `_wiki/operations/`. Use the setup skill for missing wiki structure. Report incompatible paths.
 

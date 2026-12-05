@@ -50,6 +50,10 @@ The preview proposes missing documents, preserves existing project content and c
 
 For read-only evidence, invoke the CLI skill and specify the same store and project. It lists or searches within the selected project and reopens a versioned reference before quoting. [Reviewed project operations](../README.md#commit-related-notes-together) · [Evidence reads](../README.md#find-and-reopen-evidence)
 
+## Autonomous maintenance
+
+Ask the wiki skill to enable maintenance for a project and describe any protected pages or sections. The skill records the scope in the virtual project guide. Supplying an original then authorizes updating the relevant topic pages, evidence, catalog and activity as one operation. Ask to pause or narrow maintenance to update the same guide. Audits and previews remain read-only. [Maintenance workflow](../skills/metabrain-wiki/references/maintenance.md)
+
 ## Ingest, retrieve, query, and save
 
 - **Ingest** supplies original files or text and an origin. A preview-only request leaves the store untouched. An ingest request stages the exact bytes and verifies the proposed citations before applying the batch. Repeated capture of the same digest and origin in the project reuses the source note. A different origin can have its own note while sharing the bytes. The reviewed operation commits notes, claims, index, recent activity, and its UUID log entry together. [Claim evidence](claim-evidence.md)

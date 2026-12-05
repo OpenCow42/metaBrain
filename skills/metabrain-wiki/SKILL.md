@@ -1,6 +1,6 @@
 ---
 name: metabrain-wiki
-description: Set up or adopt of a metaBrain project wiki, load its rules, or route a wiki request to an available metaBrain skill.
+description: Set up, adopt, or autonomously maintain a metaBrain project wiki and route requests to its skills.
 ---
 
 # Select the wiki
@@ -17,6 +17,10 @@ description: Set up or adopt of a metaBrain project wiki, load its rules, or rou
 4. Draft a JSON operation with `operationID` (a fresh UUID), `project` (`{"rawValue":"<root>"}`), and a `documents` array. Each entry contains `path` (`{"rawValue":"/full/virtual/path"}`), `body` (a string, including for JSON content), `tags` (array), `metadata` (object), and `references` (array). Save the draft and preview outside the store in local temporary files.
 5. Run `mb operation inspect` with the selected options and draft filename, saving its JSON output. Verify its `storePath` identifies the selected store (accounting for filesystem aliases), and review its `storeIdentity`, project, and targets. Setup creates documents only: every target must be version zero with no document ID. If a target appeared during planning, stop and report the new collision. Present the additions, adopted documents, conflicts, and selected store, connection, and root.
 6. Apply the inspected preview with `mb operation apply` when the user asks to set up or adopt the wiki. For an explicit preview, report the proposed changes. On a conflict, reread and rebuild if the intended setup remains clear. After an uncertain response, retry the same preview to recover its receipt. Setup never uses `put`, moves, deletes, or pruning to resolve a collision.
+
+# Enable, pause, or run maintenance
+
+Follow [autonomous maintenance](references/maintenance.md) to enable or pause a project, process supplied sources under an enabled policy, catch up on project changes, or review and undo a past operation. An ordinary setup preserves the existing policy.
 
 # Route a request
 
