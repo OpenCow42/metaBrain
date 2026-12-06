@@ -4,8 +4,9 @@
 server at `127.0.0.1:6374` instead of opening the LevelDB store directly for
 each command.
 
-Package installs are passive: they install `mb` and `mbd`, but they do not
-create a store, install a service, or start the daemon automatically.
+Start by [installing metaBrain](install.md), then follow the instructions for
+your platform to run `mbd` at login. To run it in a terminal, see
+[foreground daemon usage](../SERVER.md#run-the-daemon).
 
 ## Shared Config
 
@@ -26,13 +27,6 @@ auto-probes. `storeIdleTimeoutSeconds` releases an idle store's LevelDB lock
 while the daemon keeps listening for later requests.
 
 ## macOS
-
-Homebrew installs both `mb` and `mbd`:
-
-```sh
-brew tap OpenCow42/tap
-brew install mb
-```
 
 Create a config file:
 
@@ -74,14 +68,6 @@ mbd service print --user --config ~/.config/metabrain/mbd.json
 ```
 
 ## Linux
-
-Install the package on Ubuntu 24.04 or 26.04:
-
-```sh
-echo 'deb [trusted=yes] https://opencow42.github.io/apt-repo ubuntu24.04 main' | sudo tee /etc/apt/sources.list.d/opencow.list
-sudo apt update
-sudo apt install metabrain
-```
 
 Create a config file:
 

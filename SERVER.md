@@ -1,9 +1,57 @@
 # metaBrain Server
 
-`mbd` is the local metaBrain daemon. See the [README](README.md#daemon) for
-current CLI usage and [Architecture](ARCHITECTURE.md#process-model) for the
-process model. This document records the API and the original design plan.
-Sections on goals, implementation order, and distribution describe that plan.
+`mbd` lets multiple tools use the same local store. For the API, see
+[endpoints](#feature-parity-endpoint-set). For the underlying process model,
+see [Architecture](ARCHITECTURE.md#process-model).
+
+## Run the daemon
+
+Start a foreground daemon with the loopback address that `mb` automatically
+probes. Run this from the workspace you want to use as the daemon's default store.
+
+```sh
+mbd serve --store .metabrain/store.leveldb --host 127.0.0.1
+```
+
+In another terminal, `mb version` reports whether a daemon is reachable at
+`http://127.0.0.1:6374` and shows its version when reachable. On macOS and Linux
+you can also use a Unix socket, the default transport for `mbd serve`.
+
+```sh
+mbd serve --store .metabrain/store.leveldb --socket ~/.metabrain/mbd.sock
+```
+
+Choose one foreground command. To start the daemon automatically at login,
+see [daemon autostart](docs/daemon-autostart.md).
+
+### CLI relationship
+
+Store commands first select a store, then probe the default loopback endpoint.
+When a healthy daemon answers, the CLI sends the selected store path with the
+request. Otherwise the CLI opens the same store directly. Specify an
+endpoint with `--server` or skip probing with `--no-server`.
+
+```sh
+mb --server ~/.metabrain/mbd.sock search "daily backups"
+mb --server http://127.0.0.1:6374 search "daily backups"
+mb --store /path/to/store.leveldb search "daily backups"
+mb --no-server search "daily backups"
+```
+
+`--server auto` explicitly requests the default probe. Use `mb version --no-server`
+for the CLI version alone or `mb version --server <socket-or-url>` to check a
+specific endpoint.
+
+One daemon can serve multiple stores. It keeps one actor per active store and
+closes idle stores after 30 seconds by default to release their LevelDB locks.
+Override the timeout with `--store-idle-timeout-seconds`. Files passed to CLI
+options such as `--body-file`, `--patch-file`, and `--output-dir` are handled on
+the client.
+
+See [installation](docs/install.md) for the binaries and
+[development checks](docs/development.md#check-daemon-performance-and-concurrency)
+for the performance and concurrency scripts. The goals and implementation
+order below describe the original server plan.
 
 The goal is to keep the existing architecture intact while removing the current
 multi-process LevelDB lock problem for agents and tools. LevelDB supports
@@ -132,17 +180,6 @@ Per store:
   commit can split read and write lanes with tests.
 
 The daemon should close the store on SIGINT and SIGTERM.
-
-## CLI Relationship
-
-By default, `mb` probes `http://127.0.0.1:6374` and sends store operations to a
-healthy daemon there. Otherwise it opens the selected store directly. Use
-`--no-server` for a direct open or `--server` to select a daemon explicitly.
-
-```bash
-mb --server .metabrain/mbd.sock put /notes/today "..."
-mb --server .metabrain/mbd.sock search "..."
-```
 
 ## Transports
 
@@ -319,7 +356,7 @@ Source transfer uses bounded JSON requests. All four routes use POST and the sel
 | `/v1/source-descriptor` | `reference` and optional `version` | Stable document ID, retained version and capture metadata |
 | `/v1/source-chunk` | `reference`, positive `version`, zero-based `index` | `{"bytes":"<base64>"}` |
 
-Use 1 MiB chunks, with a possibly shorter final chunk. An empty file has an empty chunk list. Submit the returned blob and provenance as `sourceCapture` on its document during operation inspection. Readers resolve a descriptor once, fetch chunks by the returned ID and version, then verify the original length and SHA-256. An older daemon needs an upgrade to serve these routes. [CLI capture example](README.md#capture-and-recover-an-original-file)
+Use 1 MiB chunks, with a possibly shorter final chunk. An empty file has an empty chunk list. Submit the returned blob and provenance as `sourceCapture` on its document during operation inspection. Readers resolve a descriptor once, fetch chunks by the returned ID and version, then verify the original length and SHA-256. An older daemon needs an upgrade to serve these routes. [CLI capture example](docs/wiki-operations.md#capture-and-recover-an-original-file)
 
 The `/v1/get` and `/v1/get-version` results can include `claims`, `sourceProfile`, and `sourceCapture`. Claims use the same stable document IDs and retained references as passage retrieval. Project inspection returns an ordered `creations` array with the proposed path and document ID for each new note. Lint findings of kind `claimEvidence` include `claimID`, `evidenceIssue`, `message`, and the specific `evidenceRef` when applicable. [Claim request example](docs/claim-evidence.md)
 
@@ -334,7 +371,7 @@ The `/v1/get` and `/v1/get-version` results can include `claims`, `sourceProfile
 
 A before-version of zero identifies a creation. An absent snapshot for a nonzero version means it is unavailable. A missing current page can also mean it moved outside the selected project. Legacy receipts that include the matching wiki operation note are discoverable by project. They have no commit timestamp. Generic legacy receipts did not store their original project root. Retention and deletion still govern which document revisions can be reopened.
 
-For project writes, `POST /v1/operation-inspect` accepts a `ProjectOperation` and returns the full `OperationPreview`. Send the same payload to `POST /v1/operation-check-citations` to include `citationChecks`, each with a link occurrence and its resolved passage when applicable. Checked inspection also returns `referenceChecks` and a `referenceGuard` covering new references and links affected by changed targets. Apply checks that the reference results still match and rejects newly broken references. Ordinary inspections omit those fields, and older previews remain readable. The daemon never sends HTTP probes. `POST /v1/operation-apply` takes that exact preview and returns an `OperationReceipt` with ordered document IDs, versions, and statuses. A malformed operation returns HTTP 400. A stale preview, wrong store, or reused operation ID with different contents returns HTTP 409. The client selects the store on both calls. See the [complete request example](README.md#commit-related-notes-together).
+For project writes, `POST /v1/operation-inspect` accepts a `ProjectOperation` and returns the full `OperationPreview`. Send the same payload to `POST /v1/operation-check-citations` to include `citationChecks`, each with a link occurrence and its resolved passage when applicable. Checked inspection also returns `referenceChecks` and a `referenceGuard` covering new references and links affected by changed targets. Apply checks that the reference results still match and rejects newly broken references. Ordinary inspections omit those fields, and older previews remain readable. The daemon never sends HTTP probes. `POST /v1/operation-apply` takes that exact preview and returns an `OperationReceipt` with ordered document IDs, versions, and statuses. A malformed operation returns HTTP 400. A stale preview, wrong store, or reused operation ID with different contents returns HTTP 409. The client selects the store on both calls. See the [complete request example](docs/wiki-operations.md#commit-related-notes-together).
 
 - `POST /v1/ensure-guide` with `{}` installs `/AGENTS.md` in an existing
   store only when absent. Response fields match a put result, with operation
@@ -735,7 +772,7 @@ Use temporary stores for integration tests. Do not rely on a global user store.
 
 When `feat/server` changes command flow or store scan patterns, update:
 
-- `README.md` for user-facing commands and installation.
+- [Installation](docs/install.md) and [daemon usage](#run-the-daemon) for user-facing changes.
 - `ARCHITECTURE.md` for the process model once the daemon exists.
 - `COMPLEXITY.md` for server endpoints and any changed core access patterns.
 - `RELEASING.md` for packaging changes.

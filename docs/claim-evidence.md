@@ -44,7 +44,7 @@ mb get /projects/storage-review/decision.md --format json
 mb lint /projects/storage-review --format text
 ```
 
-The first inspection reports the IDs the operation will assign. The final inspection checks the claims against the proposed source revisions. Apply repeats the checks and commits the sources and decision in one batch. Add `sourceCapture` to a source note when its original file is available. [Capture an original file](../README.md#capture-and-recover-an-original-file)
+The first inspection reports the IDs the operation will assign. The final inspection checks the claims against the proposed source revisions. Apply repeats the checks and commits the sources and decision in one batch. Add `sourceCapture` to a source note when its original file is available. [Capture an original file](wiki-operations.md#capture-and-recover-an-original-file)
 
 ## Assessment rules
 

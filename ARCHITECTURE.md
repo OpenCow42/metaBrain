@@ -1,7 +1,8 @@
 # Architecture Notes
 
 This document describes the storage, retrieval, and process model for
-`metaBrain`.
+`metaBrain`. For the Swift package layout and contributor commands, see
+[Develop metaBrain](docs/development.md).
 
 ## Storage Foundation
 
@@ -44,6 +45,13 @@ This policy lets an older `mb` inspect newer stores where possible without
 silently downgrading data it does not fully understand. It does not guarantee
 that every future store can be read by older binaries; future releases may add
 required fields or key families that old code cannot decode.
+
+Virtual paths compare by exact UTF-8 spelling, including case and Unicode
+normalization. A first tree read or document write on a store with the previous
+tree layout rebuilds the tree index from current documents and preserves document
+IDs and retained versions. Upgrade every writer before opening an older store
+with this release. Older writers use case-folded tree keys and can corrupt the
+derived index. See [choosing exact paths](docs/cli.md#use-exact-virtual-paths).
 
 ## Public Store Shape
 
@@ -184,7 +192,20 @@ support the field index to keep it current.
 
 ## Search
 
-V1 search should be lexical and contextual, not vector-based.
+Search ranks lexical matches across the title, path, and current body. A term
+occurrence in the title carries four times the body weight, and a path match
+carries twice the body weight before frequency saturation. Rare terms carry
+more weight. Repeated occurrences of the same term have diminishing weight.
+
+Document scores use the strongest body passage for each term. Passage length
+has no effect on ranking (`b = 0` in BM25 terms). A title or path match with no
+body match returns an opening excerpt, or the title or path for an empty body.
+Path prefix, tag, and metadata filters restrict results, while term rarity
+reflects the full store.
+
+An older store builds its title and path index on its first search or document
+mutation. For daemon-backed searches, the daemon version determines the ranking
+and index used. See [finding and citing evidence](docs/evidence.md).
 
 Search should:
 
