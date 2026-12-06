@@ -1791,11 +1791,7 @@ extension MetaBrainCommand {
             }
 
             let removed = try await storeOptions.withOpenStore { store in
-                guard let document = try await store.getDocument(reference, trackingRead: false) else {
-                    return false
-                }
-
-                return try await store.removeVersion(documentID: document.id, sequence: sequence)
+                try await store.removeVersion(reference, sequence: sequence)
             }
             let result = RemoveVersionOutput(
                 reference: formattedReference,

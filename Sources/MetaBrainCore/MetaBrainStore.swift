@@ -1035,13 +1035,19 @@ public final class MetaBrainStore: Sendable {
 
     @discardableResult
     public func removeVersion(documentID: DocumentID, sequence: UInt64) async throws -> Bool {
+        try await removeVersion(.documentID(documentID), sequence: sequence)
+    }
+
+    /// Resolves the reference and removes a retained revision in one serialized operation.
+    /// Returns false for a missing document or revision. Removing the current revision throws.
+    @discardableResult
+    public func removeVersion(_ reference: DocumentReference, sequence: UInt64) async throws -> Bool {
         try await writes.run {
-            guard let storedRecord = try await self.documentStoredRecord(id: documentID) else {
+            guard let documentID = try await self.documentID(for: reference),
+                  let record = try await self.currentDocumentRecord(id: documentID, operation: "remove version") else {
                 return false
             }
 
-            try storedRecord.requireCurrentSchemaVersion(operation: "remove version")
-            let record = storedRecord.payload
             guard record.document.currentVersion != sequence else {
                 throw MetaBrainStoreError.currentVersionCannotBeRemoved(documentID, sequence: sequence)
             }

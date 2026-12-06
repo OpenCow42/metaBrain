@@ -104,7 +104,7 @@ and [LevelDB options](https://github.com/google/leveldb/blob/main/include/leveld
 | `versions` | `listVersions`, `versionRecords` | `O(seek(S) + V log V + H)` | Scans, decodes, sorts, and prints every full-snapshot version for the document. |
 | `prune` | `prune`, `pruneVersions`, `versionRecords`, retention helpers | `O(seek(S) + V log V + H + P_delete)` | Scans and decodes all versions before deciding which version keys to delete. |
 | `delete` | `deleteDocument`, `deleteDocumentRecord`, cleanup helpers | `O((C + R + E + L) * seek(S) + T + V + H + X_tree + P_delete + K_delete)` | Resolves one explicit document, checks retained version envelopes for compatible mutation, then cleans current chunks, lexical/tag/metadata indexes, references/backlinks, retained versions, and affected tree entries. |
-| `remove-version` | `getDocument`, `removeVersion` | `O(seek(S) + B + B_version)` | Resolves one document and decodes the target version envelope before deleting it. Rejects the current version. |
+| `remove-version` | `removeVersion(_:sequence:)` | `O(seek(S) + B + B_version)` | Resolves one document and decodes the target version envelope before deleting it. Rejects the current version. |
 
 The first tree read or document mutation that updates the tree checks the
 layout marker once per open store. An older store without the marker incurs a
@@ -550,10 +550,12 @@ tree branches the deleted document touched.
 
 ### `remove-version`
 
-`remove-version` resolves a path or ID to the current document and then calls
-`removeVersion(documentID:sequence:)`. Missing documents or missing historical
-version keys return successfully with no deletion. Removing the current version
-throws a core error so the current document remains readable.
+`remove-version` calls `removeVersion(_:sequence:)` to resolve the path or ID,
+check the current revision, and remove the selected revision under the same
+write coordinator. A move that commits first makes the old path unavailable.
+Missing documents or missing historical version keys return successfully with
+no deletion. Removing the current version throws a core error so the current
+document remains readable.
 
 Complexity is `O(seek(S) + B + B_version)` for document resolution plus one
 version-key point lookup/decode and, when present, one delete.

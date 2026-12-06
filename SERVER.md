@@ -661,7 +661,9 @@ Response mirrors `DeleteOutput`.
 }
 ```
 
-Response mirrors `RemoveVersionOutput`.
+The server resolves the reference and checks the current revision together with
+the deletion. If a move commits first, a request for the old path reports
+`removed: false`. Removing the current revision returns an error.
 
 `GET /v1/version`
 
