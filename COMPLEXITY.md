@@ -62,9 +62,13 @@ sorting done by `MetaBrainStore`.
 The checked LevelDB behavior comes from the vendored dependency and upstream
 LevelDB docs:
 
-- `LevelDBStore.scanEncodedPrefix` creates an iterator, seeks to the prefix,
+- `MetaBrainStoreDatabase.scanEncodedPrefix` creates an iterator, seeks to the prefix,
   copies every matching key and value into an array, and then returns it.
   `scanEncodedPrefixKeys` avoids value reads when callers only need keys.
+- An untracked current-document get, dump, or search pins one LevelDB
+  sequence for the duration of the request. Taking the snapshot does not scan
+  the store. A long-running read can delay compaction's reclamation of older
+  values that are still visible at that sequence.
 - LevelDB documents `WriteBatch` as atomic and useful for bulk updates, but the
   batch itself still stores every edit before the write is submitted.
 - LevelDB block cache stores uncompressed blocks, and bulk reads should consider
@@ -104,7 +108,7 @@ and [LevelDB options](https://github.com/google/leveldb/blob/main/include/leveld
 | `versions` | `listVersions`, `versionRecords` | `O(seek(S) + V log V + H)` | Scans, decodes, sorts, and prints every full-snapshot version for the document. |
 | `prune` | `prune`, `pruneVersions`, `versionRecords`, retention helpers | `O(seek(S) + V log V + H + P_delete)` | Scans and decodes all versions before deciding which version keys to delete. |
 | `delete` | `deleteDocument`, `deleteDocumentRecord`, cleanup helpers | `O((C + R + E + L) * seek(S) + T + V + H + X_tree + P_delete + K_delete)` | Resolves one explicit document, checks retained version envelopes for compatible mutation, then cleans current chunks, lexical/tag/metadata indexes, references/backlinks, retained versions, and affected tree entries. |
-| `remove-version` | `getDocument`, `removeVersion` | `O(seek(S) + B + B_version)` | Resolves one document and decodes the target version envelope before deleting it. Rejects the current version. |
+| `remove-version` | `removeVersion(_:sequence:)` | `O(seek(S) + B + B_version)` | Resolves one document and decodes the target version envelope before deleting it. Rejects the current version. |
 
 The first tree read or document mutation that updates the tree checks the
 layout marker once per open store. An older store without the marker incurs a
@@ -129,7 +133,7 @@ For a project operation with N documents, inspect reads N path aliases and curre
 
 An inspection with citation checking parses the proposed and previous Markdown bodies, looks up resolution candidates, and reads target revisions for the affected occurrences. A legacy store without the current citation index needs a read-only catalog of document headers. Checking dependent references visits project documents when an existing body, Markdown setting, or retention changes. Apply recomputes the check before committing. The inventory includes the selected passage text. CLI-only live auditing deduplicates fragment-free HTTP(S) URLs and runs a bounded sequence of probes outside the store lock. Lint adds retained revision reads for in-note evidence references.
 
-An inspection containing claims prepares the proposed document versions and retention decisions. For each evidence relationship it resolves a retained revision and the current source, extracts the cited passage, and compares it with the live passage. Work includes decoding the referenced document bodies and parsing Markdown for block selectors. Independent-source checks use sets of groups and original digests. Scoped lint adds this evidence work for the owners it visits, including plain notes with claims.
+An inspection containing claims prepares the proposed document versions and retention decisions. For each evidence relationship it resolves a retained revision and the current source, extracts the cited passage, and compares it with the live passage. Work includes decoding the referenced document bodies and parsing Markdown for block selectors. High-risk acceptance groups eligible evidence by source document ID and compares reporting groups and original digests across sources. After digest computation, the pair check takes expected linear time and space in the number of supporting items. Scoped lint adds this evidence work for the owners it visits, including plain notes with claims.
 
 Source staging and verified export each process O(B) bytes for an original of B bytes. Finalization streams the stored chunks to hash the complete file. The client and store each hold a bounded chunk buffer and O(C) digests for C chunks during staging. A daemon transfer uses O(C) requests, with each binary chunk limited to 1 MiB before base64 encoding. Each chunk request resolves the retained note revision. The store caches one verified manifest per handle. Interleaved exports of different originals can evict it and repeat O(C) manifest decoding. Notes containing the same original contribute separate provenance records and share its content-addressed storage.
 
@@ -206,10 +210,11 @@ socket parsing. Queued requests retain their socket and parsed request until
 a permit is available. Routing runs asynchronously, and socket reads and writes
 run on blocking I/O workers. Shutdown waits for accepted requests through the
 response write. Store-backed routes use the daemon-owned
-`MetaBrainStoreRegistry`, keyed by canonical store path. Each active store path
-owns one `MetaBrainStoreServer` actor, so document operations are serialized
-within one store but can proceed independently across unrelated stores. Idle
-stores close after the configured idle timeout and release their LevelDB locks.
+`MetaBrainStoreRegistry`. Each acquisition looks up the physical directory identity
+and uses an expected `O(1)` registry lookup. Aliases share one store actor and
+one idle timer. An acquisition that overlaps teardown waits for native close
+and then checks the directory identity again. Unrelated stores can continue
+serving requests while it waits.
 
 `GET /v1/version` reports local daemon version metadata and does not perform
 the GitHub release check. `POST /v1/init` opens the selected store through
@@ -493,9 +498,10 @@ serialized items, including escaping, separators, and the final newline.
 The output budget bounds delivery; broad queries can still score many matches.
 
 Filter-only refs intersect indexed tag/metadata postings, or enumerate the
-requested path subtree. Each candidate is checked against its current path and
-version. `get --ref` uses the stable ID and version for a point lookup,
-reads that retained body and selects a character range, named block, or section.
+requested path subtree. The search reads each candidate's path and version
+from the same snapshot used for selection. `get --ref` uses the stable ID and
+version for a point lookup, reads that retained body and selects a character
+range, named block, or section.
 When a requested expansion exceeds its budget, it first tries the original
 citation. Returning a bounded prefix of an oversized passage can require
 logarithmically many encoded-size checks.
@@ -550,10 +556,12 @@ tree branches the deleted document touched.
 
 ### `remove-version`
 
-`remove-version` resolves a path or ID to the current document and then calls
-`removeVersion(documentID:sequence:)`. Missing documents or missing historical
-version keys return successfully with no deletion. Removing the current version
-throws a core error so the current document remains readable.
+`remove-version` calls `removeVersion(_:sequence:)` to resolve the path or ID,
+check the current revision, and remove the selected revision under the same
+write coordinator. A move that commits first makes the old path unavailable.
+Missing documents or missing historical version keys return successfully with
+no deletion. Removing the current version throws a core error so the current
+document remains readable.
 
 Complexity is `O(seek(S) + B + B_version)` for document resolution plus one
 version-key point lookup/decode and, when present, one delete.

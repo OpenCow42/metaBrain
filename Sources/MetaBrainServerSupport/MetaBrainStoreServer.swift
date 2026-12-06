@@ -217,15 +217,9 @@ public actor MetaBrainStoreServer {
     public func removeVersion(_ request: ServerRemoveVersionRequest) async throws -> RemoveVersionOutput {
         let reference = try request.documentReference()
         let sequence = try request.validatedSequence()
-        let removed: Bool
-        if let document = try await store.getDocument(reference, trackingRead: false) {
-            removed = try await store.removeVersion(documentID: document.id, sequence: sequence)
-        } else {
-            removed = false
-        }
         return RemoveVersionOutput(
             reference: Self.referenceDescription(reference),
-            removed: removed,
+            removed: try await store.removeVersion(reference, sequence: sequence),
             sequence: sequence
         )
     }

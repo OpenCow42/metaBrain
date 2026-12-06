@@ -204,6 +204,32 @@ import Testing
     }
 }
 
+@Test func concurrentMoveAndPathBasedRemovalPreserveTheOriginalRevision() async throws {
+    let root = try temporaryServerDirectory(prefix: "mbd-move-remove-version")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let server = try MetaBrainStoreServer(storePath: root.appendingPathComponent("store.leveldb").path)
+    defer { server.closeBlocking() }
+
+    for index in 0..<12 {
+        let source = DocumentReferenceDTO(kind: .path, value: "/notes/\(index)")
+        let destination = DocumentReferenceDTO(kind: .path, value: "/archive/\(index)")
+        let created = try await server.put(ServerPutRequest(path: source.value, body: "original"))
+        let id = try DocumentID(rawValue: created.documentID)
+
+        async let move = server.move(ServerMoveRequest(reference: source, destinationPath: destination.value))
+        do {
+            let result = try await server.removeVersion(ServerRemoveVersionRequest(reference: source, sequence: 1))
+            #expect(!result.removed) // The move committed first and the old path is absent.
+        } catch let error as MetaBrainStoreError {
+            #expect(error == .currentVersionCannotBeRemoved(id, sequence: 1))
+        }
+        let moved = try await move
+        #expect(moved.version == 2)
+        let versions = try await server.versions(ServerVersionsRequest(reference: destination))
+        #expect(versions.map(\.sequence) == [1, 2])
+    }
+}
+
 private enum ServerAsyncBridgeTestError: Error, Equatable {
     case sample
 }

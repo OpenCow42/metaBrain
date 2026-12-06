@@ -42,8 +42,10 @@ mb --no-server search "daily backups"
 for the CLI version alone or `mb version --server <socket-or-url>` to check a
 specific endpoint.
 
-One daemon can serve multiple stores. It keeps one actor per active store and
-closes idle stores after 30 seconds by default to release their LevelDB locks.
+One daemon can serve multiple stores. Paths that resolve to the same directory
+share one open store, including during initialization. After 30 seconds idle
+by default, the daemon closes the store. A request arriving during teardown
+waits for the LevelDB handle to close before reopening it.
 Override the timeout with `--store-idle-timeout-seconds`. Files passed to CLI
 options such as `--body-file`, `--patch-file`, and `--output-dir` are handled on
 the client.
@@ -165,8 +167,8 @@ This keeps ownership explicit and avoids a global daemon accidentally opening
 unrelated workspace stores. Multiple workspaces can run separate daemons on
 separate Unix socket paths.
 
-The daemon opens stores on demand and shares one `MetaBrainStore` per active
-path. Registry entries close after the configured idle timeout.
+The daemon opens stores on demand and shares one `MetaBrainStore` per physical
+store directory. Registry entries close after the configured idle timeout.
 
 Per store:
 
@@ -174,10 +176,11 @@ Per store:
 - Reads may run concurrently if they do not mutate access metadata.
 - Current `get` defaults to tracking reads and therefore writes entry metadata;
   expose that behavior clearly and serialize it with other mutations.
-- `get` with `trackingRead: false`, `list`, `tree`, `search`, `dump`, and
-  `versions` may be concurrent once their core behavior is verified as safe.
-- The first implementation may conservatively serialize all requests; a later
-  commit can split read and write lanes with tests.
+- Current `get` with `trackingRead: false`, `dump`, and `search` (including refs
+  and evidence views) each read one LevelDB snapshot. A concurrent move or edit
+  can commit while the request runs. The result uses the paths, content, and
+  indexes visible at that sequence, including retained versions or links when
+  requested.
 
 The daemon should close the store on SIGINT and SIGTERM.
 
@@ -661,7 +664,9 @@ Response mirrors `DeleteOutput`.
 }
 ```
 
-Response mirrors `RemoveVersionOutput`.
+The server resolves the reference and checks the current revision together with
+the deletion. If a move commits first, a request for the old path reports
+`removed: false`. Removing the current revision returns an error.
 
 `GET /v1/version`
 
