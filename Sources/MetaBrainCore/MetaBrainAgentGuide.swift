@@ -74,10 +74,12 @@ enum MetaBrainAgentGuide {
 
         For example, ask `metabrain-wiki-ingest` to capture two design reviews and save a decision that cites both. The skill verifies the proposed citations, applies one versioned operation, and reports the result. In a fresh session, ask `metabrain-wiki-query` for a Deep answer using the same project root. It can reopen both retained passages, connect related notes, and identify unresolved disagreement. Ask `metabrain-save` separately if you want to preserve a specific conclusion.
 
+        For preferences shared across projects, select a dedicated personal wiki root and use `metabrain-personal-double` to create or consult the owner profile. Use `metabrain-personal-double-maintain` to enable updates from approved sources, apply corrections, or pause upkeep.
+
         Use `mb preview /projects/atlas/decisions.base --project /projects/atlas` to preview a saved table. Pass `--body-file` to inspect a local draft before proposing any store changes. The same command checks JSON Canvas boards.
 
         Use `mb man search` for CLI options. Use `mb ensure-guide` to install this guide in an existing store that lacks it.
         """ + "\n",
-        metadata: ["guide-revision": "12"]
+        metadata: ["guide-revision": "13"]
     )
 }

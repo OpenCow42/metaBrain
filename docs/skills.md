@@ -3,6 +3,8 @@
 | Skill | Use it to |
 | --- | --- |
 | `metabrain-wiki` | Set up, adopt, or route a wiki request. |
+| `metabrain-personal-double` | Create or consult an owner's cross-project profile wiki. |
+| `metabrain-personal-double-maintain` | Enable or pause upkeep and reconcile approved evidence with the profile. |
 | `metabrain-wiki-cli` | Read notes, inspect the selected store, and follow links. |
 | `metabrain-wiki-ingest` | Capture supplied originals and relate their evidence to project claims. |
 | `metabrain-wiki-retrieve` | Return ranked passages and versioned references under a budget. |
@@ -53,6 +55,16 @@ For read-only evidence, invoke the CLI skill and specify the same store and proj
 ## Autonomous maintenance
 
 Ask the wiki skill to enable maintenance for a project and describe any protected pages or sections. The skill records the scope in the virtual project guide. Supplying an original then authorizes updating the relevant topic pages, evidence, catalog and activity as one operation. Ask to pause or narrow maintenance to update the same guide. Audits and previews remain read-only. [Maintenance workflow](../skills/metabrain-wiki/references/maintenance.md)
+
+## Create and maintain a personal double
+
+A personal double is a wiki about one owner. Choose an existing store and a dedicated virtual root. In a new Generic wiki the owner page links to preferences and decision principles as evidence arrives. Supply the same binding to another project or session to consult the profile.
+
+1. **Create.** Ask `$metabrain-personal-double` to create your profile at `/personal` in the selected store and seed it with a statement such as “I prefer written design reviews except during incidents.”
+2. **Enable upkeep.** Ask `$metabrain-personal-double-maintain` to maintain the profile from statements you supply for this wiki. Name any additional approved sources, protected sections and filing rules. The policy lives in the wiki guide. Upkeep runs on ingest or a maintenance invocation. To run periodically, configure the host scheduler when requested.
+3. **Correct or consult.** Supply “For incidents, I prefer a call with a written follow-up.” Ask “How should I review a design during an incident?” The answer should cite the exception. Each substantive update has a receipt. Replaying the same source adds no revision. Ask the maintenance skill to pause automatic updates at any time.
+
+[Profile creation and consultation](../skills/metabrain-personal-double/SKILL.md) · [Autonomous profile maintenance](../skills/metabrain-personal-double-maintain/SKILL.md)
 
 ## Ingest, retrieve, query, and save
 

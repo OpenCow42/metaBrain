@@ -6,6 +6,8 @@ On a request to enable maintenance, set a clearly labeled **Wiki maintenance** s
 
 An enabled policy authorizes the following work during ingest and active maintenance sessions. Preview, query-only, and audit-only requests stay read-only. Periodic runs require a scheduling request.
 
+When the project guide identifies a personal double, apply the [personal maintenance rules](../../metabrain-personal-double-maintain/SKILL.md) for source selection, preference scope and owner corrections during this run.
+
 ## Resume from a committed checkpoint
 
 Run `mb operation changes ROOT` for the first pass. In subsequent sessions find the last maintenance receipt with `mb operation history --project ROOT`. Read its UUID note and extract the original report’s `checkpoint` object into a temporary JSON file. Run `mb operation changes ROOT --since FILE --completed UUID`. The report lists changed, moved and removed pages, current citing pages, and uncataloged Markdown candidates. Apply the project’s scope and protected-section rules to these candidates. A removal calls for reviewing remaining references and explaining missing evidence.

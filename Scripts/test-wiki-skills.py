@@ -665,6 +665,38 @@ class SkillsTest(unittest.TestCase):
         self.mb(cli, "put", "--body-only", "--if-version", after[recent]["version"], recent, before[recent]["body"])
         self.assertEqual(fold(*bounds)["state"], "conflict")
 
+    def test_personal_double_pause_blocks_pending_automatic_write(self):
+        _, common = self.fixture("empty")
+        cli = [*common, "--no-server"]
+        root = "/personal"
+        policy_path = root + "/AGENTS.md"
+        self.mb(cli, "put", "--", policy_path, "## Wiki maintenance\nEnabled for supplied statements.")
+        policy = self.mb(cli, "get", policy_path)
+        operation_id = str(uuid.uuid4())
+        record_path = f"{root}/_wiki/operations/{operation_id}.md"
+        documents = [
+            self.proposed_note(root + "/notes/preferences.md", "I prefer written reviews."),
+            self.proposed_note(record_path, "Apply owner statement.", references=[
+                {"path": {"_0": {"rawValue": policy_path}}}
+            ])
+        ]
+        preview = self.inspect_operation(cli, root, operation_id, documents, "--check-citations")
+        guard, = preview["referenceChecks"]
+        self.assertTrue(preview["referenceGuard"])
+        self.assertEqual(guard["sourcePath"]["rawValue"], record_path)
+        self.assertEqual((guard["kind"], guard["status"]), ("storeDocument", "resolved"))
+        self.assertEqual(guard["targetPath"]["rawValue"], policy_path)
+        self.assertEqual(guard["targetID"]["rawValue"], policy["documentID"])
+        self.assertEqual(guard["targetVersion"], policy["version"])
+
+        self.mb(cli, "put", "--if-version", str(policy["version"]), "--", policy_path,
+                "## Wiki maintenance\nPaused.")
+        paused = self.project_snapshot(cli, root)
+        result = self.apply_preview(cli, preview, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("reference changed", result.stderr)
+        self.assertEqual(self.project_snapshot(cli, root), paused)
+
     def test_ingest_conflicting_reviews_and_identical_replay(self):
         info, common = self.fixture("empty")
         cli = [*common, "--no-server"]

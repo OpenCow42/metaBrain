@@ -120,7 +120,7 @@ to that store-specific guide.
 
 ## Agent Workflow
 
-For project wiki setup, evidence capture, query, and saving through Codex or Claude Code, see
+For project wikis, cross-project personal profiles, and autonomous maintenance through Codex or Claude Code, see
 [Project wiki skills](docs/skills.md).
 
 1. Work from the project directory and run `mb get /AGENTS.md` to read local

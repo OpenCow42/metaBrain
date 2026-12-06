@@ -4,7 +4,7 @@ Once a project enables autonomous maintenance, supplying a source is enough. The
 
 ## Engineering status
 
-The core, CLI, and daemon support reviewed atomic writes, recovery of original file bytes, and claims with evidence pinned to retained revisions. The installer includes all 15 skills for both hosts. Use `mb preview` to inspect portable Canvas boards and saved tables without applying a change. MetaBrainExplorer can show the cited passage, open the source at its current path, export the captured original, open notes from Canvas file cards, and preview saved tables beside their source definitions. [Project wiki skills](skills.md) · [CLI workflows](../README.md#capture-and-recover-an-original-file) · [Worked decision example](claim-evidence.md)
+The core, CLI, and daemon support reviewed atomic writes, recovery of original file bytes, and claims with evidence pinned to retained revisions. The installer includes all 17 skills for both hosts. Use `mb preview` to inspect portable Canvas boards and saved tables without applying a change. MetaBrainExplorer can show the cited passage, open the source at its current path, export the captured original, open notes from Canvas file cards, and preview saved tables beside their source definitions. [Project wiki skills](skills.md) · [CLI workflows](../README.md#capture-and-recover-an-original-file) · [Worked decision example](claim-evidence.md)
 
 The existing acceptance fixture supplies the decision page and its edits. It exercises the storage and citation workflow. The next release must also demonstrate that an agent discovers the affected pages from the sources. The skills now implement the maintenance workflow. The core, CLI and daemon expose change reports, operation history, revision comparisons and guarded undo previews. The release scenario below also requires exercising both agent hosts. [Current ingest fixture](../Scripts/test-wiki-skills.py)
 
@@ -44,6 +44,12 @@ Each name below takes the prefix `metabrain-`. Both hosts use the same skill def
 | `markdown` | Draft and validate notes using properties, wikilinks, headings, block references, and embeds. Document indexing and rendering separately. | Resolve a link to a named block, identify an embed occurrence, and verify that links inside a percent comment create no backlinks. |
 | `bases` | Define saved views as portable `.base` documents and validate them against the project's note properties. | Preview a filtered table in Explorer. Identify an unsupported filter before showing results and preserve it when editing another field. |
 | `think` | Review a consequential decision. Return the recommendation, evidence, strongest counterargument, verification step, and what would change the decision. | A review of conflicting sources cites both and identifies a test that could settle the disagreement. File the review when requested or covered by the project’s filing policy. |
+
+## Personal double delivery plan
+
+1. Give the owner a dedicated profile root, a linked entry point, and canonical pages for preferences and decision principles. Setup can adopt existing pages. Opening the profile from another project uses the same explicit binding.
+2. Apply the existing maintenance policy and checkpoint protocol to approved personal evidence. Preserve qualifiers, dated corrections, and the difference between a stated default, a one-project choice and a proposed inference.
+3. Exercise the skills in a disposable store. Create a profile, enable upkeep for owner-supplied statements, ingest a general preference and a narrower exception, then query each scope. Replay the input and compare receipt counts. Pause maintenance, supply a new candidate and verify the profile revisions stay fixed. Keep a neighboring wiki with a similar name to detect accidental cross-project access.
 
 ## Store and viewer contracts
 

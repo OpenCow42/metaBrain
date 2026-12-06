@@ -26,6 +26,8 @@ Follow [autonomous maintenance](references/maintenance.md) to enable or pause a 
 
 Use this skill for setup. Check the active host's available skills before handing off.
 
+- [metabrain-personal-double](../metabrain-personal-double/SKILL.md) for a cross-project personal profile or a question about the owner's preferences.
+- [metabrain-personal-double-maintain](../metabrain-personal-double-maintain/SKILL.md) for enabling, pausing or running maintenance on that profile.
 - `metabrain-wiki-cli` for inspection and navigation.
 - `metabrain-wiki-ingest` for supplied originals and claim evidence.
 - `metabrain-wiki-query` for an answer grounded in the selected project.
