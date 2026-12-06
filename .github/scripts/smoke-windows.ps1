@@ -2,18 +2,18 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 Remove-Item Env:METABRAIN_VERSION -ErrorAction SilentlyContinue
 if (Get-Command swift,swiftc -ErrorAction SilentlyContinue) { throw 'Swift is present on the validation VM' }
-$zip = Join-Path $env:GITHUB_WORKSPACE 'validated/metabrain-1.6.1-windows-x86_64.zip'
+$zip = Join-Path $env:GITHUB_WORKSPACE 'validated/metabrain-1.6.2-windows-x86_64.zip'
 $digest = ((Get-Content "$zip.sha256" -Raw).Trim() -split '\s+')[0]
 if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $digest) { throw 'Windows clean VM checksum failed' }
-$work = Join-Path $env:TEMP ("metabrain-1.6.1-clean-" + [guid]::NewGuid().ToString('N').Substring(0,8))
+$work = Join-Path $env:TEMP ("metabrain-1.6.2-clean-" + [guid]::NewGuid().ToString('N').Substring(0,8))
 Expand-Archive -LiteralPath $zip -DestinationPath $work
 $client = Join-Path $work mb.exe
 $daemon = Join-Path $work mbd.exe
 if (!(Test-Path (Join-Path $work swiftCore.dll))) { throw 'swiftCore.dll is missing from the archive' }
 $v = & $client version --no-server --no-release-check
-if ($LASTEXITCODE -ne 0 -or ($v | ConvertFrom-Json).currentTag -ne '1.6.1') { throw 'mb version failed' }
+if ($LASTEXITCODE -ne 0 -or ($v | ConvertFrom-Json).currentTag -ne '1.6.2') { throw 'mb version failed' }
 $v = & $daemon version
-if ($LASTEXITCODE -ne 0 -or ($v | ConvertFrom-Json).currentTag -ne '1.6.1') { throw 'mbd version failed' }
+if ($LASTEXITCODE -ne 0 -or ($v | ConvertFrom-Json).currentTag -ne '1.6.2') { throw 'mbd version failed' }
 
 $store = Join-Path $work store.leveldb
 & $client init --no-server --store $store | Out-Null
@@ -82,7 +82,7 @@ foreach ($product in @('mb','mbd')) {
         continue
     }
     $output = $aliasProcess.StandardOutput.ReadToEnd()
-    if ($aliasProcess.ExitCode -eq 0 -and ($output | ConvertFrom-Json).currentTag -eq '1.6.1') {
+    if ($aliasProcess.ExitCode -eq 0 -and ($output | ConvertFrom-Json).currentTag -eq '1.6.2') {
         Write-Output "WINGET_ALIAS=$product passed"
     } else {
         Write-Output ('WINGET_ALIAS={0} exit=0x{1:X8}' -f $product, $aliasProcess.ExitCode)
