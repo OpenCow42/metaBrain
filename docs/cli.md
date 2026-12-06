@@ -90,6 +90,9 @@ mb dump /tasks --output-dir ./metabrain-dump
 
 Dumped body files preserve document path extensions. Extensionless JSON object
 or array bodies are written with `.json`; other extensionless bodies use `.md`.
+A dump uses one snapshot of the subtree, including history requested with
+`--versions`. A concurrent move or edit is visible on the next dump if it
+committed after the snapshot was taken.
 
 Inspect history and prune retained versions:
 

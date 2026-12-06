@@ -176,10 +176,11 @@ Per store:
 - Reads may run concurrently if they do not mutate access metadata.
 - Current `get` defaults to tracking reads and therefore writes entry metadata;
   expose that behavior clearly and serialize it with other mutations.
-- `get` with `trackingRead: false`, `list`, `tree`, `search`, `dump`, and
-  `versions` may be concurrent once their core behavior is verified as safe.
-- The first implementation may conservatively serialize all requests; a later
-  commit can split read and write lanes with tests.
+- Current `get` with `trackingRead: false`, `dump`, and `search` (including refs
+  and evidence views) each read one LevelDB snapshot. A concurrent move or edit
+  can commit while the request runs. The result uses the paths, content, and
+  indexes visible at that sequence, including retained versions or links when
+  requested.
 
 The daemon should close the store on SIGINT and SIGTERM.
 

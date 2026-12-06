@@ -33,14 +33,14 @@ public struct MetaBrainStoreOptions: Equatable, Sendable {
         self.bloomFilterBitsPerKey = bloomFilterBitsPerKey
     }
 
-    var levelDBOptions: LevelDBStoreOptions {
-        LevelDBStoreOptions(
+    var levelDBOptions: Database.OpenOptions {
+        Database.OpenOptions(
             createIfMissing: createIfMissing,
             errorIfExists: errorIfExists,
             paranoidChecks: paranoidChecks,
             compression: Database.OpenOptions.Compression.none,
-            lruCacheCapacity: lruCacheCapacity,
-            bloomFilterBitsPerKey: bloomFilterBitsPerKey
+            cache: lruCacheCapacity.map(Database.Cache.lru(capacity:)),
+            filterPolicy: bloomFilterBitsPerKey.map(Database.FilterPolicy.bloom(bitsPerKey:))
         )
     }
 }
@@ -114,7 +114,6 @@ public final class MetaBrainStore: Sendable {
     private static let chunkTargetCharacterCount = 4_000
     private static let chunkOverlapCharacterCount = 400
     private static let emptyIndexValue = Data()
-    private static let bulkReadOptions = Database.ReadOptions(fillCache: false)
     private static let caseSensitiveTreeLayout = Data([1])
     private static let currentSearchFieldLayout = Data([2])
     private static let currentCitationLayout = Data([3])
@@ -143,7 +142,15 @@ public final class MetaBrainStore: Sendable {
         try self.init(url: url, options: options, openOptions: options.levelDBOptions)
     }
 
-    private init(url: URL, options: MetaBrainStoreOptions, openOptions: LevelDBStoreOptions) throws {
+    convenience init(url: URL, afterReadSnapshot: @escaping @Sendable () async -> Void) throws {
+        let options = MetaBrainStoreOptions.default
+        try self.init(url: url, options: options, openOptions: options.levelDBOptions, afterReadSnapshot: afterReadSnapshot)
+    }
+
+    private init(
+        url: URL, options: MetaBrainStoreOptions, openOptions: Database.OpenOptions,
+        afterReadSnapshot: (@Sendable () async -> Void)? = nil
+    ) throws {
         if !openOptions.createIfMissing {
             // LevelDB creates the database directory and lock before checking its manifest.
             try Self.requireExistingStore(at: url)
@@ -153,17 +160,13 @@ public final class MetaBrainStore: Sendable {
         let databasePath = url.resolvingSymlinksInPath().standardizedFileURL.path
 
         do {
-            let openedRecords = try LevelDBStore(
-                path: databasePath,
-                keyCodec: StringCodec(),
-                valueCodec: DataCodec(),
-                options: openOptions
+            records = try MetaBrainStoreDatabase(
+                path: databasePath, options: openOptions, afterReadSnapshot: afterReadSnapshot
             )
             // An existing directory resolves consistently on the first open and later retries.
             canonicalOperationStorePath = url.resolvingSymlinksInPath().standardizedFileURL.path
             // Seed legacy and new stores under LevelDB's exclusive lock, before inspect or apply.
             operationStoreIdentity = Self.loadOperationStoreIdentity(at: databasePath)
-            records = MetaBrainStoreDatabase(openedRecords)
         } catch let error as LevelDBError {
             throw Self.storeError(from: error, path: url.path)
         }
@@ -234,10 +237,6 @@ public final class MetaBrainStore: Sendable {
 
     public func close() async {
         await records.close()
-    }
-
-    private func currentRecords() async throws -> LevelDBStore<StringCodec, DataCodec> {
-        try await records.store()
     }
 
     @discardableResult
@@ -659,20 +658,22 @@ public final class MetaBrainStore: Sendable {
         )
     }
 
+    /// An untracked read resolves the reference, document and access metadata in one snapshot.
     public func getDocumentEntry(
         _ reference: DocumentReference,
         trackingRead: Bool = true
     ) async throws -> StoredDocumentEntry? {
         guard trackingRead else {
-            guard let id = try await documentID(for: reference),
-                  let record = try await documentRecord(id: id) else {
-                return nil
+            return try await records.withReadSnapshot {
+                guard let id = try await self.documentID(for: reference),
+                      let record = try await self.documentRecord(id: id) else {
+                    return nil
+                }
+                return StoredDocumentEntry(
+                    document: record.document,
+                    entryMetadata: try await self.entryMetadataRecord(for: record.document)
+                )
             }
-
-            return StoredDocumentEntry(
-                document: record.document,
-                entryMetadata: try await entryMetadataRecord(for: record.document)
-            )
         }
 
         return try await writes.run {
@@ -716,7 +717,15 @@ public final class MetaBrainStore: Sendable {
         return try await versionRecords(for: id)
     }
 
+    /// Reads subtree membership, documents and any retained versions from one snapshot.
     public func dump(_ query: DocumentDumpQuery) async throws -> [DocumentDumpEntry] {
+        try await ensureTreeIndex()
+        return try await records.withReadSnapshot {
+            try await self.dumpEntries(query)
+        }
+    }
+
+    private func dumpEntries(_ query: DocumentDumpQuery) async throws -> [DocumentDumpEntry] {
         let documents = try await dumpDocuments(under: query.path)
 
         switch query.versionSelection {
@@ -795,12 +804,23 @@ public final class MetaBrainStore: Sendable {
         )
     }
 
+    /// Evaluates filters, ranks chunks and resolves requested links from one snapshot.
     public func search(_ query: SearchQuery) async throws -> [SearchResult] {
         let queryTerms = Set(Self.tokenize(query.text)).sorted()
         guard !queryTerms.isEmpty, query.limit > 0 else {
             return []
         }
 
+        try await ensureSearchFieldIndex()
+        if query.includeLinkedDocuments || query.includeBacklinks {
+            try await ensureCitationIndex()
+        }
+        return try await records.withReadSnapshot {
+            try await self.rankedSearchResults(query, terms: queryTerms)
+        }
+    }
+
+    private func rankedSearchResults(_ query: SearchQuery, terms queryTerms: [String]) async throws -> [SearchResult] {
         var topCandidates = MetaBrainSearchTopCandidates(limit: query.limit)
         try await forEachRankedSearchDocument(query, terms: queryTerms) { document, chunks, passages, _ in
             for passage in passages {
@@ -851,6 +871,7 @@ public final class MetaBrainStore: Sendable {
     }
 
     /// Returns versioned references and optional verbatim excerpts under a serialized output budget.
+    /// Selects candidate documents and their passages from one snapshot.
     /// The budget includes the final line feed. The query limit counts distinct documents.
     /// A refs query with only filters returns one whole-body reference for each matching document.
     public func searchEvidence(
@@ -868,11 +889,19 @@ public final class MetaBrainStore: Sendable {
                 throw EvidenceError.missingTextOrFilters
             }
             guard view == .refs else { throw EvidenceError.filterOnlyRequiresRefs }
-            candidates = try await writes.run { try await self.filterOnlyEvidenceCandidates(for: query) }
+            if query.tags.isEmpty && query.metadata.isEmpty {
+                try await ensureTreeIndex()
+            } else {
+                try await ensureSearchFieldIndex()
+            }
+            candidates = try await records.withReadSnapshot {
+                try await self.filterOnlyEvidenceCandidates(for: query)
+            }
         } else if terms.isEmpty {
             candidates = []
         } else {
-            candidates = try await writes.run {
+            try await ensureSearchFieldIndex()
+            candidates = try await records.withReadSnapshot {
                 var candidates: [EvidenceSearchCandidate] = []
                 try await self.forEachRankedSearchDocument(query, terms: terms) { document, _, passages, weights in
                     candidates.append(EvidenceSearchCandidate(document: document, passages: passages, weights: weights, view: view))
@@ -1096,7 +1125,6 @@ public final class MetaBrainStore: Sendable {
 
     func writeRawValue(_ value: Data, forKey key: String) async throws {
         try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             try await records.put(value, forKey: key)
         }
         if key.hasPrefix(MetaBrainKeyspace.sourceBlobPrefix) {
@@ -1106,9 +1134,8 @@ public final class MetaBrainStore: Sendable {
 
     func deleteRawValue(forKey key: String) async throws {
         try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             try await records.write { batch in
-                try batch.deleteValue(forKey: key)
+                batch.deleteValue(forKey: key)
             }
         }
         if key.hasPrefix(MetaBrainKeyspace.sourceBlobPrefix) {
@@ -1118,7 +1145,6 @@ public final class MetaBrainStore: Sendable {
 
     func rawValue(forKey key: String) async throws -> Data? {
         try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             return try await records.value(forKey: key)
         }
     }
@@ -1192,7 +1218,7 @@ public final class MetaBrainStore: Sendable {
             documentIDs.insert(record.document.id)
         }
 
-        for entry in try await listDirectory(path: path, recursive: true) {
+        for entry in try await flattenedTreeEntries(under: path, directoriesOnly: false, maxDepth: nil, currentDepth: 0) {
             if let id = entry.documentID,
                !documentIDs.contains(id),
                let record = try await documentRecord(id: id) {
@@ -1500,10 +1526,9 @@ public final class MetaBrainStore: Sendable {
         writeOptions: Database.WriteOptions = .default
     ) async throws {
         try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             try await records.write(writeOptions: writeOptions) { batch in
-                for key in edit.removals { try batch.deleteValue(forKey: key) }
-                for (key, value) in edit.puts { try batch.put(value, forKey: key) }
+                for key in edit.removals { batch.deleteValue(forKey: key) }
+                for (key, value) in edit.puts { batch.put(value, forKey: key) }
             }
         }
     }
@@ -1533,32 +1558,31 @@ public final class MetaBrainStore: Sendable {
         let updatedDocumentCount = try await updatedSearchDocumentCount(by: -1)
 
         try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             try await records.write { batch in
                 for key in staleChunkKeys
                     + staleIndexKeys
                     + staleReferenceKeys
                     + staleBacklinkKeys
                     + versionKeys {
-                    try batch.deleteValue(forKey: key)
+                    batch.deleteValue(forKey: key)
                 }
-                for key in graphAndCitationEdit.removals { try batch.deleteValue(forKey: key) }
-                for (key, value) in graphAndCitationEdit.puts { try batch.put(value, forKey: key) }
+                for key in graphAndCitationEdit.removals { batch.deleteValue(forKey: key) }
+                for (key, value) in graphAndCitationEdit.puts { batch.put(value, forKey: key) }
 
-                try batch.deleteValue(forKey: MetaBrainKeyspace.document(id: document.id))
-                try batch.deleteValue(forKey: MetaBrainKeyspace.documentMetadata(id: document.id))
-                try batch.deleteValue(forKey: MetaBrainKeyspace.documentPath(document.path))
+                batch.deleteValue(forKey: MetaBrainKeyspace.document(id: document.id))
+                batch.deleteValue(forKey: MetaBrainKeyspace.documentMetadata(id: document.id))
+                batch.deleteValue(forKey: MetaBrainKeyspace.documentPath(document.path))
                 for key in fieldKeys {
-                    try batch.deleteValue(forKey: key)
+                    batch.deleteValue(forKey: key)
                 }
-                try batch.put(updatedDocumentCount, forKey: MetaBrainKeyspace.searchDocumentCount)
+                batch.put(updatedDocumentCount, forKey: MetaBrainKeyspace.searchDocumentCount)
 
                 for key in treeUpdate.removedKeys {
-                    try batch.deleteValue(forKey: key)
+                    batch.deleteValue(forKey: key)
                 }
 
                 for record in treeUpdate.records {
-                    try batch.put(record.value, forKey: record.key)
+                    batch.put(record.value, forKey: record.key)
                 }
             }
         }
@@ -1585,10 +1609,9 @@ public final class MetaBrainStore: Sendable {
         }
 
         try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             try await records.write { batch in
                 for version in prunedVersions {
-                    try batch.deleteValue(forKey: MetaBrainKeyspace.version(
+                    batch.deleteValue(forKey: MetaBrainKeyspace.version(
                         id: version.documentID,
                         sequence: version.sequence
                     ))
@@ -1774,9 +1797,8 @@ public final class MetaBrainStore: Sendable {
     private func versionRecordEntries(for id: DocumentID) async throws -> [MetaBrainKeyedStoredRecord<DocumentVersion>] {
         let prefix = MetaBrainKeyspace.versionPrefix(id: id)
         return try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             return try await records
-                .scanEncodedPrefix(Data(prefix.utf8), readOptions: Self.bulkReadOptions)
+                .scanEncodedPrefix(Data(prefix.utf8))
                 .map {
                     try MetaBrainKeyedStoredRecord(
                         key: $0.key,
@@ -1792,11 +1814,9 @@ public final class MetaBrainStore: Sendable {
 
     private func currentChunkRecordEntries(for id: DocumentID) async throws -> [MetaBrainKeyedStoredRecord<MetaBrainChunkRecord>] {
         return try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             return try await records
                 .scanEncodedPrefix(
-                    Data(MetaBrainKeyspace.currentChunkPrefix(id: id).utf8),
-                    readOptions: Self.bulkReadOptions
+                    Data(MetaBrainKeyspace.currentChunkPrefix(id: id).utf8)
                 )
                 .map {
                     try MetaBrainKeyedStoredRecord(
@@ -1815,7 +1835,6 @@ public final class MetaBrainStore: Sendable {
 
     private func backfillSearchFieldIndexIfNeeded() async throws {
         try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             let layout = try await records.value(forKey: MetaBrainKeyspace.searchFieldLayout)
             if layout == Self.currentSearchFieldLayout { return }
             if let layout, layout != Data([1]) {
@@ -1827,7 +1846,7 @@ public final class MetaBrainStore: Sendable {
             if layout == nil {
                 let fieldPrefix = Data(MetaBrainKeyspace.prefix(.searchFieldTerm).utf8)
                 guard try await records.value(forKey: MetaBrainKeyspace.searchDocumentCount) == nil,
-                      try await records.scanEncodedPrefixKeys(fieldPrefix, readOptions: Self.bulkReadOptions).isEmpty else {
+                      try await records.scanEncodedPrefixKeys(fieldPrefix).isEmpty else {
                     throw MetaBrainStoreError.operationFailed(message: "Search field index exists without its layout marker.")
                 }
             }
@@ -1845,10 +1864,10 @@ public final class MetaBrainStore: Sendable {
 
             try await records.write { [fieldKeys, documentCount] batch in
                 for key in fieldKeys {
-                    try batch.put(Self.emptyIndexValue, forKey: key)
+                    batch.put(Self.emptyIndexValue, forKey: key)
                 }
-                try batch.put(Data(String(documentCount).utf8), forKey: MetaBrainKeyspace.searchDocumentCount)
-                try batch.put(Self.currentSearchFieldLayout, forKey: MetaBrainKeyspace.searchFieldLayout)
+                batch.put(Data(String(documentCount).utf8), forKey: MetaBrainKeyspace.searchDocumentCount)
+                batch.put(Self.currentSearchFieldLayout, forKey: MetaBrainKeyspace.searchFieldLayout)
             }
         }
     }
@@ -1883,7 +1902,6 @@ public final class MetaBrainStore: Sendable {
 
     private func migrateTreeIndexIfNeeded() async throws {
         try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             if let layout = try await records.value(forKey: MetaBrainKeyspace.treeLayout) {
                 guard layout == Self.caseSensitiveTreeLayout else {
                     throw MetaBrainStoreError.operationFailed(
@@ -1913,7 +1931,7 @@ public final class MetaBrainStore: Sendable {
 
             var obsoleteKeys: [String] = []
             let treePrefix = Data(MetaBrainKeyspace.prefix(.tree).utf8)
-            for row in try await records.scanEncodedPrefix(treePrefix, readOptions: Self.bulkReadOptions) {
+            for row in try await records.scanEncodedPrefix(treePrefix) {
                 let stored = try decodeCompressedRecord(row.value, as: MetaBrainTreeRecord.self)
                 // A byte-for-byte retained row can keep compatible future fields.
                 if stored.payload == rebuilt[row.key] {
@@ -1929,12 +1947,12 @@ public final class MetaBrainStore: Sendable {
             let updatedRecords = try rebuilt.map { (key: $0.key, value: try compressedData($0.value)) }
             try await records.write { [obsoleteKeys] batch in
                 for key in obsoleteKeys {
-                    try batch.deleteValue(forKey: key)
+                    batch.deleteValue(forKey: key)
                 }
                 for record in updatedRecords {
-                    try batch.put(record.value, forKey: record.key)
+                    batch.put(record.value, forKey: record.key)
                 }
-                try batch.put(Self.caseSensitiveTreeLayout, forKey: MetaBrainKeyspace.treeLayout)
+                batch.put(Self.caseSensitiveTreeLayout, forKey: MetaBrainKeyspace.treeLayout)
             }
         }
     }
@@ -1944,9 +1962,8 @@ public final class MetaBrainStore: Sendable {
         at keys: [String],
         visit: (StoredDocument) throws -> Void
     ) async throws {
-        let records = try await currentRecords()
         for key in keys {
-            guard let data = try await records.value(forKey: key, readOptions: Self.bulkReadOptions) else {
+            guard let data = try await records.value(forKey: key, fillCache: false) else {
                 continue
             }
             let document = try decodeCompressedRecord(data, as: MetaBrainDocumentRecord.self).payload.document
@@ -1964,9 +1981,8 @@ public final class MetaBrainStore: Sendable {
         let prefix = MetaBrainKeyspace.treePrefix(parentPath: path)
 
         return try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             return try await records
-                .scanEncodedPrefix(Data(prefix.utf8), readOptions: Self.bulkReadOptions)
+                .scanEncodedPrefix(Data(prefix.utf8))
                 .map {
                     try MetaBrainKeyedStoredRecord(
                         key: $0.key,
@@ -2441,9 +2457,8 @@ public final class MetaBrainStore: Sendable {
 
     private func scanKeys(withPrefix prefix: String) async throws -> [String] {
         return try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
             return try await records
-                .scanEncodedPrefixKeys(Data(prefix.utf8), readOptions: Self.bulkReadOptions)
+                .scanEncodedPrefixKeys(Data(prefix.utf8))
         }
     }
 
@@ -2685,26 +2700,6 @@ public final class MetaBrainStore: Sendable {
         case .externalURL(let url):
             url.absoluteString
         }
-    }
-}
-
-private actor MetaBrainStoreDatabase {
-    private var records: LevelDBStore<StringCodec, DataCodec>?
-
-    init(_ records: LevelDBStore<StringCodec, DataCodec>) {
-        self.records = records
-    }
-
-    func store() throws -> LevelDBStore<StringCodec, DataCodec> {
-        guard let records else {
-            throw MetaBrainStoreError.operationFailed(message: "metaBrain store is closed.")
-        }
-
-        return records
-    }
-
-    func close() {
-        records = nil
     }
 }
 
@@ -3159,8 +3154,7 @@ extension MetaBrainStore {
             : MetaBrainKeyspace.documentPathDescendantPrefix(scope)
         let exact = scope.rawValue == "/" ? nil : try await documentID(forPath: scope)
         let descendants = try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
-            return try await records.scanEncodedPrefix(Data(prefix.utf8), readOptions: Self.bulkReadOptions).map { row in
+            return try await records.scanEncodedPrefix(Data(prefix.utf8)).map { row in
                 guard let rawID = String(data: row.value, encoding: .utf8) else {
                     throw MetaBrainStoreError.operationFailed(message: "Invalid ID in document path index.")
                 }
@@ -3818,8 +3812,7 @@ extension MetaBrainStore {
     ) async throws -> [MarkdownCitation] {
         let prefix = MetaBrainKeyspace.citationOutPrefix(id)
         return try await Self.mapLevelDBErrors(path: url.path) {
-            let records = try await currentRecords()
-            return try await records.scanEncodedPrefix(Data(prefix.utf8), readOptions: Self.bulkReadOptions).map { row in
+            return try await records.scanEncodedPrefix(Data(prefix.utf8)).map { row in
                 let decoded = try decodeCompressedRecord(row.value, as: MarkdownCitation.self)
                 if let operation { try decoded.requireCurrentSchemaVersion(operation: operation) }
                 return decoded.payload

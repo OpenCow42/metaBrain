@@ -73,8 +73,13 @@ public final class MetaBrainStore: Sendable {
 - A public actor would be safe but would over-serialize reads and searches that LevelDB can handle concurrently.
 - A final class gives the CLI and UI one clear store handle while letting the implementation choose internal coordination.
 
-The private write coordinator serializes high-level mutations and operations
-that need a consistent view of document records and their indexes.
+The private write coordinator serializes high-level mutations, including tracked
+reads that increment access counters. Each untracked current-document get, dump,
+and search (including refs and evidence views) takes one LevelDB snapshot on
+the store's open handle. Path lookups, document bodies, tree entries, retained
+versions, postings, chunks, and optional links all read at the same sequence.
+The store prepares any required derived indexes before taking the snapshot.
+Writers can commit while the reader is using it.
 
 ## Process Model
 

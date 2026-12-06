@@ -62,9 +62,13 @@ sorting done by `MetaBrainStore`.
 The checked LevelDB behavior comes from the vendored dependency and upstream
 LevelDB docs:
 
-- `LevelDBStore.scanEncodedPrefix` creates an iterator, seeks to the prefix,
+- `MetaBrainStoreDatabase.scanEncodedPrefix` creates an iterator, seeks to the prefix,
   copies every matching key and value into an array, and then returns it.
   `scanEncodedPrefixKeys` avoids value reads when callers only need keys.
+- An untracked current-document get, dump, or search pins one LevelDB
+  sequence for the duration of the request. Taking the snapshot does not scan
+  the store. A long-running read can delay compaction's reclamation of older
+  values that are still visible at that sequence.
 - LevelDB documents `WriteBatch` as atomic and useful for bulk updates, but the
   batch itself still stores every edit before the write is submitted.
 - LevelDB block cache stores uncompressed blocks, and bulk reads should consider
@@ -494,9 +498,10 @@ serialized items, including escaping, separators, and the final newline.
 The output budget bounds delivery; broad queries can still score many matches.
 
 Filter-only refs intersect indexed tag/metadata postings, or enumerate the
-requested path subtree. Each candidate is checked against its current path and
-version. `get --ref` uses the stable ID and version for a point lookup,
-reads that retained body and selects a character range, named block, or section.
+requested path subtree. The search reads each candidate's path and version
+from the same snapshot used for selection. `get --ref` uses the stable ID and
+version for a point lookup, reads that retained body and selects a character
+range, named block, or section.
 When a requested expansion exceeds its budget, it first tries the original
 citation. Returning a bounded prefix of an oversized passage can require
 logarithmically many encoded-size checks.
