@@ -78,6 +78,34 @@ public struct ClaimIssue: Equatable, Sendable {
 }
 
 public enum ClaimAssessment {
+    private struct Origin: Hashable {
+        let group: String
+        let digest: String
+    }
+
+    private static func hasIndependentPair(_ originsBySource: [DocumentID: Set<Origin>]) -> Bool {
+        var previousCount = 0
+        var byGroup: [String: Int] = [:]
+        var byDigest: [String: Int] = [:]
+        var byOrigin: [Origin: Int] = [:]
+        for origins in originsBySource.values {
+            // Only completed source documents contribute to the counts. Count each
+            // prior origin sharing either field once, even when both fields match.
+            for origin in origins {
+                let sameGroup = byGroup[origin.group, default: 0]
+                let sameDigestOnly = byDigest[origin.digest, default: 0] - byOrigin[origin, default: 0]
+                if sameGroup + sameDigestOnly < previousCount { return true }
+            }
+            for origin in origins {
+                byGroup[origin.group, default: 0] += 1
+                byDigest[origin.digest, default: 0] += 1
+                byOrigin[origin, default: 0] += 1
+                previousCount += 1
+            }
+        }
+        return false
+    }
+
     /// Evaluates retained quotations and current source standing without modifying the claim.
     public static func evaluate(
         _ claim: ProjectClaim,
@@ -95,8 +123,8 @@ public enum ClaimAssessment {
             report(.invalid, "A claim needs a statement.")
         }
         var seen: Set<ClaimEvidence> = []
-        var supportingGroups: Set<String> = []
-        var supportingOriginals: Set<String> = []
+        var hasSupport = false
+        var originsBySource: [DocumentID: Set<Origin>] = [:]
         for evidence in claim.evidence {
             let ref = evidence.ref
             guard seen.insert(evidence).inserted else {
@@ -155,19 +183,20 @@ public enum ClaimAssessment {
                 continue
             }
             if evidence.relation == .supports {
+                hasSupport = true
+                guard claim.state == .accepted && claim.highRisk else { continue }
                 let provenance = pinned.sourceProfile ?? profile
                 let group = provenance.independenceGroup.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 let original = pinned.sourceCapture?.blob.sha256 ?? SHA256.hash(data: Data(pinned.body.utf8)).hexString
-                supportingGroups.insert(group)
-                supportingOriginals.insert(original)
+                originsBySource[evidence.sourceID, default: []].insert(Origin(group: group, digest: original))
             } else if claim.state == .accepted {
                 report(.contradiction, "Active evidence contradicts the accepted claim.", ref: ref)
             }
         }
         if claim.state == .accepted {
-            if supportingGroups.isEmpty {
+            if !hasSupport {
                 report(.insufficient, "An accepted claim requires eligible supporting evidence.")
-            } else if claim.highRisk && (supportingGroups.count < 2 || supportingOriginals.count < 2) {
+            } else if claim.highRisk && !hasIndependentPair(originsBySource) {
                 report(.insufficient, "A high-risk claim requires two independent supporting sources.")
             }
         }

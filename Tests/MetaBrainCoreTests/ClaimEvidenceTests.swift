@@ -8,24 +8,36 @@ private func activeClaimSource(_ group: String) -> ClaimSourceProfile {
     ClaimSourceProfile(status: .active, synthetic: false, independenceGroup: group, freshUntil: freshClaimDate)
 }
 
-@Test func claimCanCiteRetainedRevisionWrittenBeforeSourceAssessment() async throws {
+@Test func highRiskClaimUsesCurrentGroupForRevisionWrittenBeforeSourceAssessment() async throws {
     try await withTemporaryStoreFixture { fixture in
         let store = try MetaBrainStore(url: fixture.storeURL)
         let path = try DocumentPath("/atlas/results.md")
         let body = "The test passed. ^result"
         let original = try await store.putDocument(DocumentInput(path: path, body: body))
         let ref = try EvidenceReference("\(original.id.rawValue)@1#^result")
-        _ = try await store.putDocument(DocumentInput(path: path, body: body, sourceProfile: activeClaimSource("lab")))
+        _ = try await store.putDocument(DocumentInput(path: path, body: body, sourceProfile: activeClaimSource("replication lab")))
+        let replication = try await store.putDocument(DocumentInput(
+            path: try DocumentPath("/atlas/replication.md"), body: "The replication passed. ^result",
+            sourceProfile: activeClaimSource("replication lab")
+        ))
+        let secondRef = try EvidenceReference("\(replication.id)@1#^result")
 
-        let operation = ProjectOperation(operationID: UUID(), project: try DocumentPath("/atlas"), documents: [
-            DocumentInput(path: try DocumentPath("/atlas/summary.md"), body: "Results confirmed.", claims: [
-                ProjectClaim(id: UUID(), text: "The test passed.", state: .accepted, evidence: [
-                    ClaimEvidence(relation: .supports, ref: ref)
-                ])
-            ])
+        let owner = try DocumentPath("/atlas/summary.md")
+        let claim = ProjectClaim(id: UUID(), text: "The test passed.", state: .accepted, highRisk: true, evidence: [
+            ClaimEvidence(relation: .supports, ref: ref), ClaimEvidence(relation: .supports, ref: secondRef)
         ])
+        let operation = ProjectOperation(operationID: UUID(), project: try DocumentPath("/atlas"), documents: [
+            DocumentInput(path: owner, body: "Results confirmed.", claims: [claim])
+        ])
+        await #expect(throws: ProjectOperationError.invalid(
+            "Claim \(claim.id) in \(owner): A high-risk claim requires two independent supporting sources."
+        )) {
+            try await store.inspectOperation(operation)
+        }
+        _ = try await store.putDocument(DocumentInput(path: path, body: body, sourceProfile: activeClaimSource("original lab")))
         let preview = try await store.inspectOperation(operation)
         #expect(try await store.applyOperation(preview).results.first?.status == .created)
+        #expect(try await store.lint(DocumentLintQuery(path: owner)).findings.isEmpty)
     }
 }
 
@@ -166,6 +178,47 @@ private func claimFileCapture(_ store: MetaBrainStore, text: String, origin: Str
                 try await store.inspectOperation(reassessed)
             }
         }
+    }
+}
+
+@Test func highRiskCorroborationRequiresOnePairDistinctInAllThreeRespects() async throws {
+    try await withTemporaryStoreFixture { fixture in
+        let store = try MetaBrainStore(url: fixture.storeURL)
+        let project = try DocumentPath("/atlas")
+        let owner = try DocumentPath("/atlas/decision")
+        func support(at path: String, notes: String, group: String) async throws -> ClaimEvidence {
+            let source = try await store.putDocument(DocumentInput(
+                path: try DocumentPath(path), body: "The test passed. ^result\n\n" + notes,
+                sourceProfile: activeClaimSource(group)
+            ))
+            return ClaimEvidence(relation: .supports, ref: try EvidenceReference("\(source.id)@\(source.currentVersion)#^result"))
+        }
+        let first = try await support(at: "/atlas/report.md", notes: "First notes.", group: "alpha")
+        let revised = try await support(at: "/atlas/report.md", notes: "Revised notes.", group: "beta")
+        let mirror = try await support(at: "/atlas/mirror.md", notes: "Revised notes.", group: "alpha")
+
+        func operation(with evidence: [ClaimEvidence]) -> ProjectOperation {
+            let claim = ProjectClaim(id: UUID(), text: "The test passed.", state: .accepted, highRisk: true, evidence: evidence)
+            return ProjectOperation(operationID: UUID(), project: project, documents: [
+                DocumentInput(path: owner, body: "Test decision", claims: [claim])
+            ])
+        }
+        // The mirror differs from each revision in either group or original, never both.
+        for evidence in [[first, revised], [first, revised, mirror]] {
+            let draft = operation(with: evidence)
+            let claim = try #require(draft.documents.first?.claims?.first)
+            await #expect(throws: ProjectOperationError.invalid(
+                "Claim \(claim.id) in \(owner): A high-risk claim requires two independent supporting sources."
+            )) {
+                try await store.inspectOperation(draft)
+            }
+        }
+
+        // Only the revised beta report and this alpha source qualify as a pair.
+        let independent = try await support(at: "/atlas/replication.md", notes: "Replicated result.", group: "alpha")
+        let draft = operation(with: [first, mirror, revised, independent])
+        _ = try await store.applyOperation(store.inspectOperation(draft))
+        #expect(try await store.lint(DocumentLintQuery(path: owner)).findings.isEmpty)
     }
 }
 
