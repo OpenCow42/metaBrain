@@ -56,7 +56,7 @@ for the license and third-party notices.
 [skills]: https://github.com/OpenCow42/metaBrain/blob/main/docs/skills.md#install-into-a-project
 [cli]: https://github.com/OpenCow42/metaBrain/blob/main/docs/cli.md
 [evidence]: https://github.com/OpenCow42/metaBrain/blob/main/docs/evidence.md
-[explorer]: https://github.com/OpenCow42/MetaBrainExplorer
+[explorer]: https://apps.apple.com/app/id6773046596
 [wiki]: https://github.com/OpenCow42/metaBrain/blob/main/docs/wiki-operations.md
 [daemon]: https://github.com/OpenCow42/metaBrain/blob/main/SERVER.md#run-the-daemon
 [autostart]: https://github.com/OpenCow42/metaBrain/blob/main/docs/daemon-autostart.md
