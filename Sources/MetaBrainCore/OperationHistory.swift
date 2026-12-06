@@ -224,8 +224,14 @@ extension OperationReceipt {
     func belongs(to root: DocumentPath) -> Bool {
         if let project { return root == project }
         let prefix = (root.rawValue + "/").utf8
-        let log = root.rawValue + "/_wiki/operations/" + operationID.uuidString.lowercased() + ".md"
+        let logPrefix = (root.rawValue + "/_wiki/operations/").utf8
+        let uuid = operationID.uuidString.lowercased()
         return results.allSatisfy { $0.path.rawValue.utf8.starts(with: prefix) }
-            && results.contains { $0.path.rawValue == log }
+            && results.contains { result in
+                let path = result.path.rawValue
+                guard path.utf8.starts(with: logPrefix), path.hasSuffix(".md") else { return false }
+                let stem = path.utf8.dropFirst(logPrefix.count).dropLast(3)
+                return String(decoding: stem, as: UTF8.self).lowercased() == uuid
+            }
     }
 }

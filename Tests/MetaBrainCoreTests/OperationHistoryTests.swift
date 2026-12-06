@@ -76,14 +76,36 @@ import Testing
         #expect(try await store.operationHistory(project: root).first?.operationID == op)
         #expect(try await store.reviewOperation(selection).receipt.project == nil)
         await #expect(throws: ProjectOperationError.self) { try await store.reviewOperation(OperationSelection(project: root, operationID: UUID())) }
-        let another = UUID()
-        let anotherLog = try DocumentPath("/p/_wiki/operations/" + another.uuidString.lowercased() + ".md")
+        let another = try #require(UUID(uuidString: "01234567-89AB-CDEF-0123-456789ABCDEF"))
+        let anotherLog = try DocumentPath("/p/_wiki/operations/" + another.uuidString + ".md")
         let legacy = OperationReceipt(operationID: another, digest: "legacy", results: [
             OperationResult(path: anotherLog, documentID: .generate(), version: 1, status: .created)
         ])
         try await store.putCompressedRecord(legacy, forKey: MetaBrainKeyspace.operationReceipt(another))
         #expect(try await store.operationHistory(project: root).count == 2)
+        #expect(try await store.reviewOperation(OperationSelection(project: root, operationID: another)).receipt == legacy)
         await #expect(throws: ProjectOperationError.self) { try await store.applyOperation(competing) }
+    }
+}
+
+@Test func legacyReceiptMatchesOnlyItsUUIDInTheExactLogDirectory() throws {
+    let root = try DocumentPath("/P")
+    let mixed = "01234567-89aB-CdEf-0123-456789aBcDeF"
+    let id = try #require(UUID(uuidString: mixed))
+    func belongs(_ paths: [String]) throws -> Bool {
+        let results = try paths.map {
+            OperationResult(path: try DocumentPath($0), documentID: .generate(), version: 1, status: .created)
+        }
+        return OperationReceipt(operationID: id, digest: "legacy", results: results).belongs(to: root)
+    }
+
+    let log = "/P/_wiki/operations/" + mixed + ".md"
+    #expect(try belongs([log, "/P/page.md"]))
+    #expect(try !belongs([log, "/p/other.md"]))
+    for path in ["/p/_wiki/operations/" + mixed + ".md", "/P/_wiki/Operations/" + mixed + ".md",
+                 "/P/_wiki/operations/extra/" + mixed + ".md", "/P/_wiki/operations/" + mixed + ".MD",
+                 "/P/_wiki/operations/" + UUID().uuidString + ".md"] {
+        #expect(try !belongs([path]))
     }
 }
 
