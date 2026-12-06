@@ -104,8 +104,9 @@ The v1 model is:
 - Daemon: `mbd serve` listens on one configured local endpoint and routes local
   HTTP/1.1 requests through `MetaBrainServerSupport`, keeping business behavior
   in `MetaBrainCore`. Store-backed routes resolve the selected store through a
-  registry keyed by canonical store path, with one actor per active store and
-  idle store release to drop LevelDB locks. Dump file emission remains a
+  registry keyed by filesystem directory identity. The registry shares one
+  opening task per store and reserves that identity through request draining
+  and native handle closure. Dump file emission remains a
   client-side CLI concern.
 - UI app: keep one `MetaBrainStore` instance alive and call it with `async`/`await`.
 - Multiple processes: do not promise direct concurrent access to the same store.

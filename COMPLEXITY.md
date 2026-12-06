@@ -206,10 +206,11 @@ socket parsing. Queued requests retain their socket and parsed request until
 a permit is available. Routing runs asynchronously, and socket reads and writes
 run on blocking I/O workers. Shutdown waits for accepted requests through the
 response write. Store-backed routes use the daemon-owned
-`MetaBrainStoreRegistry`, keyed by canonical store path. Each active store path
-owns one `MetaBrainStoreServer` actor, so document operations are serialized
-within one store but can proceed independently across unrelated stores. Idle
-stores close after the configured idle timeout and release their LevelDB locks.
+`MetaBrainStoreRegistry`. Each acquisition looks up the physical directory identity
+and uses an expected `O(1)` registry lookup. Aliases share one store actor and
+one idle timer. An acquisition that overlaps teardown waits for native close
+and then checks the directory identity again. Unrelated stores can continue
+serving requests while it waits.
 
 `GET /v1/version` reports local daemon version metadata and does not perform
 the GitHub release check. `POST /v1/init` opens the selected store through

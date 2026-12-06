@@ -42,8 +42,10 @@ mb --no-server search "daily backups"
 for the CLI version alone or `mb version --server <socket-or-url>` to check a
 specific endpoint.
 
-One daemon can serve multiple stores. It keeps one actor per active store and
-closes idle stores after 30 seconds by default to release their LevelDB locks.
+One daemon can serve multiple stores. Paths that resolve to the same directory
+share one open store, including during initialization. After 30 seconds idle
+by default, the daemon closes the store. A request arriving during teardown
+waits for the LevelDB handle to close before reopening it.
 Override the timeout with `--store-idle-timeout-seconds`. Files passed to CLI
 options such as `--body-file`, `--patch-file`, and `--output-dir` are handled on
 the client.
@@ -165,8 +167,8 @@ This keeps ownership explicit and avoids a global daemon accidentally opening
 unrelated workspace stores. Multiple workspaces can run separate daemons on
 separate Unix socket paths.
 
-The daemon opens stores on demand and shares one `MetaBrainStore` per active
-path. Registry entries close after the configured idle timeout.
+The daemon opens stores on demand and shares one `MetaBrainStore` per physical
+store directory. Registry entries close after the configured idle timeout.
 
 Per store:
 
