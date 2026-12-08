@@ -17,8 +17,25 @@ This keeps `mb version` and `mbd version` accurate before the tag exists and in
 installed builds.
 
 Build each platform from the same reviewed release commit. Verify both binaries
-and the artifact checksums before publishing. Install the project skills from the
-tagged source checkout using the [skill installation guide](docs/skills.md#install-into-a-project).
+and the artifact checksums before publishing.
+
+## Project skills
+
+From the reviewed release commit, create `metabrain-skills-<version>.tar.gz`
+and its SHA-256 file. Set `version` to the release tag.
+
+~~~bash
+bundle="metabrain-skills-${version}.tar.gz"
+git archive --format=tar --prefix="metaBrain-skills-${version}/" HEAD \
+  LICENSE README.md docs skills \
+  Scripts/build-wiki-fixture.py Scripts/install-skills.py Scripts/test-wiki-skills.py \
+  | gzip -n > "$bundle"
+shasum -a 256 "$bundle" > "$bundle.sha256"
+~~~
+
+Verify the checksum and run the [skill installer](docs/skills.md#install-into-a-project)
+from a fresh extraction into a temporary project. Upload the archive and its
+checksum alongside the binary assets.
 
 ## macOS Release
 

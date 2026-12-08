@@ -5,7 +5,7 @@ import FoundationNetworking
 #endif
 
 public enum MetaBrainVersion {
-    public static let bundledTag = "1.6.2"
+    public static let bundledTag = "1.7.0"
 
     public static func currentSoftwareTag(
         environment: [String: String] = ProcessInfo.processInfo.environment
