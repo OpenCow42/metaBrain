@@ -1,7 +1,7 @@
-name: Build metaBrain 1.6.2 release packages
+name: Build metaBrain 1.7.0 release packages
 on:
   push:
-    branches: [codex/build-1.6.2]
+    branches: [codex/build-1.7.0]
 permissions:
   contents: read
 jobs:
@@ -28,13 +28,13 @@ jobs:
           set -euo pipefail
           apt-get update -qq
           apt-get install -y -qq dpkg-dev python3 ripgrep curl
-          bash .github/scripts/verify-release-linux.sh 5de1b38b8bfae34902b30d5fbeadd3f7ef7d555a | tee build.log
+          bash .github/scripts/verify-release-linux.sh eee192be127a986167efd8945e81a4e004b33d7c | tee build.log
           work=$(sed -n 's/^BUILD_DIR=//p' build.log)
           mkdir -p validated
           cp "$work"/dist/*.tar.gz* "$work"/dist/*.deb* validated/
       - uses: actions/upload-artifact@v4
         with:
-          name: verified-metabrain-1.6.2-ubuntu-${{ matrix.arch }}
+          name: verified-metabrain-1.7.0-ubuntu-${{ matrix.arch }}
           path: validated/
           if-no-files-found: error
           retention-days: 3
@@ -52,7 +52,7 @@ jobs:
           ./.github/scripts/build-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-1.6.2
+          name: windows-1.7.0
           path: validated/
           if-no-files-found: error
           retention-days: 3
@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: windows-1.6.2
+          name: windows-1.7.0
           path: validated
       - name: Verify the portable archive on a fresh machine
         shell: pwsh
@@ -77,7 +77,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: verified-metabrain-1.6.2-ubuntu-*
+          pattern: verified-metabrain-1.7.0-ubuntu-*
           path: validated
           merge-multiple: true
       - name: Generate APT indexes for both architectures
@@ -89,25 +89,25 @@ jobs:
           git clone --quiet --depth 1 https://github.com/OpenCow42/apt-repo.git apt-repo
           git -C apt-repo rev-parse HEAD > apt-base.txt
           cd validated
-          sha256sum -c metabrain_1.6.2_amd64.deb.sha256 metabrain_1.6.2_arm64.deb.sha256
-          cp metabrain_1.6.2_{amd64,arm64}.deb ../apt-repo/pool/main/m/metabrain/
+          sha256sum -c metabrain_1.7.0_amd64.deb.sha256 metabrain_1.7.0_arm64.deb.sha256
+          cp metabrain_1.7.0_{amd64,arm64}.deb ../apt-repo/pool/main/m/metabrain/
           cd ../apt-repo
           for suite in ubuntu24.04 ubuntu26.04 stable; do
             for arch in amd64 arm64; do
               index="dists/$suite/main/binary-$arch"
               dpkg-scanpackages --arch "$arch" pool > "$index/Packages"
               gzip -n -kf "$index/Packages"
-              grep -Fxq "Filename: pool/main/m/metabrain/metabrain_1.6.2_$arch.deb" "$index/Packages"
+              grep -Fxq "Filename: pool/main/m/metabrain/metabrain_1.7.0_$arch.deb" "$index/Packages"
             done
             apt-ftparchive release "dists/$suite" > "../Release.$suite"
             mv "../Release.$suite" "dists/$suite/Release"
           done
-          tar -czf ../apt-indexes-1.6.2.tar.gz dists
+          tar -czf ../apt-indexes-1.7.0.tar.gz dists
       - uses: actions/upload-artifact@v4
         with:
-          name: apt-metadata-1.6.2
+          name: apt-metadata-1.7.0
           path: |
             apt-base.txt
-            apt-indexes-1.6.2.tar.gz
+            apt-indexes-1.7.0.tar.gz
           if-no-files-found: error
           retention-days: 3
