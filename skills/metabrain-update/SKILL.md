@@ -23,6 +23,8 @@ Keep the existing installation channel. Homebrew and APT update both executables
 
 For source installations, build the selected tag in a separate checkout and use the same install location and service binding. For a different or unsupported channel, identify its product-specific update mechanism or report the gap before switching channels.
 
+If Homebrew refuses to write its trust store, use a private temporary directory as `XDG_CONFIG_HOME` for `brew trust --formula OpenCow42/tap/mb` and the upgrade command. This grants trust only to the metaBrain formula for that run and keeps the existing Homebrew settings in place. [Homebrew tap trust](https://docs.brew.sh/Tap-Trust)
+
 For direct downloads, select the exact asset name from the release. Set `tag` and `asset` to the verified tag and filename, then run this in an empty staging directory. In PowerShell, use the same `gh` arguments with PowerShell variables for the tag and asset.
 
 ```sh
@@ -37,12 +39,12 @@ Use the manager that owned the active daemon. For a portable swap, stop it befor
 
 | Existing manager | Restart |
 | --- | --- |
-| macOS user LaunchAgent created by `mbd` | Inspect with `launchctl print "gui/$(id -u)/org.metabrain.mbd"`. Run `launchctl bootout "gui/$(id -u)/org.metabrain.mbd"`, then `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/org.metabrain.mbd.plist"`. The plist starts the service at load. For a versioned Homebrew Cellar path, point the existing plist to the stable `opt/mb/bin/mbd` under that Homebrew prefix. |
+| macOS user LaunchAgent created by `mbd` | Inspect with `launchctl print "gui/$(id -u)/org.metabrain.mbd"`. Before unloading, validate the plist with `plutil -lint` and check its ownership and permissions. If the regular, user-owned plist is writable by group or others, remove those bits with `chmod go-w "$HOME/Library/LaunchAgents/org.metabrain.mbd.plist"`. Run `launchctl bootout "gui/$(id -u)/org.metabrain.mbd"`, then `launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/org.metabrain.mbd.plist"`. The plist starts the service at load. For a versioned Homebrew Cellar path, point the existing plist to the stable `opt/mb/bin/mbd` under that Homebrew prefix. |
 | Linux systemd user unit created by `mbd` | Inspect with `systemctl --user cat mbd.service` and restart with `systemctl --user restart mbd.service`. For a portable swap, use `systemctl --user stop mbd.service` and `systemctl --user start mbd.service`. Run `systemctl --user daemon-reload` if the unit file changed. These commands preserve its enablement. |
 | Windows Task Scheduler | Inspect the action for the existing task, named `metaBrain mbd` in the [autostart guide](https://github.com/OpenCow42/metaBrain/blob/main/docs/daemon-autostart.md#windows). Use `Stop-ScheduledTask -TaskName 'metaBrain mbd'`, wait for the prior process to exit, then use `Start-ScheduledTask -TaskName 'metaBrain mbd'` once the files are in place. Use the actual task name and path if customized. |
 | Foreground or custom service | Stop and start through the original supervisor or terminal, reusing the original `mbd serve` arguments and working directory. |
 
-Verify `mb version --no-server --no-release-check` and `mbd version` resolve to the intended installation. If the daemon was running, check manager status and run `mb version --server <existing-endpoint> --no-release-check --format json`. Require `server.reachable` and the selected `server.currentTag`. Use the recorded socket or loopback URL. If startup fails, inspect the manager's error, then restore the previous package or portable directory and service binding when the release permits rollback. Verify the recovered endpoint before reporting the failure.
+Verify `mb version --no-server --no-release-check` and `mbd version` resolve to the intended installation. If the daemon was running, check manager status and run `mb version --server <existing-endpoint> --no-release-check --format json`. Allow a short startup window, then require `server.reachable` and the selected `server.currentTag`. Use the recorded socket or loopback URL. If startup fails, inspect the manager's error, then restore the previous package or portable directory and service binding when the release permits rollback. Verify the recovered endpoint before reporting the failure.
 
 # Refresh only bundled metaBrain skills
 
