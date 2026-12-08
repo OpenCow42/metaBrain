@@ -73,3 +73,5 @@ Run `mb --help` to check your install, then try the
 The packages install the daemon binary. To run it in the foreground or start
 it at login, see [daemon usage](../SERVER.md#run-the-daemon) and
 [daemon autostart](daemon-autostart.md).
+
+For an existing installation, use the [metaBrain updater skill](skills.md#update-an-existing-installation) to check the release, upgrade `mb` and `mbd` together, restart the active daemon, and refresh the bundled skills.

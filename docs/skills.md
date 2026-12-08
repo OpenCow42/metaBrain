@@ -6,7 +6,7 @@ as new sources arrive. First [install `mb`](install.md).
 
 ## Install into a project
 
-Use Python 3 and run these commands from a checkout of the metaBrain repository.
+Use Python 3 and run these commands from the extracted `metabrain-skills` archive for your version or from a checkout of the metaBrain repository. The archive and its SHA-256 checksum are available on [GitHub Releases](https://github.com/OpenCow42/metaBrain/releases).
 Replace `/path/to/project` with the directory where you use Codex or Claude Code.
 
 ```sh
@@ -17,6 +17,10 @@ python3 Scripts/install-skills.py --project /path/to/project --apply
 The first command previews. The second copies the canonical directories from [skills](../skills/) to the selected project's `.agents/skills/` and `.claude/skills/`. Identical copies are skipped on rerun. A differing package with the same name or a blocked destination stops the install for both hosts. Review a conflicting project copy yourself before trying again. The installer leaves global agent settings and unrelated project skills alone.
 
 Start a session in the selected project with a current `mb` on your executable search path. If building from source, use the checkout’s `.build/debug` directory. In Codex, select a skill by name with a `$` prefix, such as `$metabrain-wiki-query`. In Claude Code, use the corresponding slash command, such as `/metabrain-wiki-query`. Use a new session if skill discovery has yet to refresh. [Codex skill discovery](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills) · [Claude Code skill discovery](https://code.claude.com/docs/en/skills#where-skills-live)
+
+## Update an existing installation
+
+Use `$metabrain-update` in Codex or `/metabrain-update` in Claude Code to check the latest release, update `mb` and `mbd` together, restart the existing daemon, or refresh bundled metaBrain skills for a selected project. The updater uses the release's skill bundle and compares installed copies before replacing them so local edits are preserved. [Updater skill](../skills/metabrain-update/SKILL.md)
 
 ## Set up or adopt a wiki
 
@@ -96,6 +100,7 @@ For Canvas or Bases drafts, add `--body-file DRAFT` to preview the proposed body
 
 | Skill | Use it to |
 | --- | --- |
+| `metabrain-update` | Update the CLI, daemon, or bundled metaBrain skills for the selected installation. |
 | `metabrain-wiki` | Set up, adopt, or route a wiki request. |
 | `metabrain-personal-double` | Create or consult an owner's cross-project profile wiki. |
 | `metabrain-personal-double-maintain` | Enable or pause upkeep and reconcile approved evidence with the profile. |
