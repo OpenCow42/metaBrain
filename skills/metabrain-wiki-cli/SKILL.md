@@ -24,6 +24,23 @@ MB=(mb --store "$store" --no-server)
 
 Normalize separators and reject dot segments in the virtual root. Read both virtual guides when present and load the config body when available. Distinguish an optional document missing from a failed connection. These commands work on projects before setup. Use `mb help COMMAND` without the store and connection flags for local command help.
 
+## Diagnose a loopback connection error in Codex
+
+Codex's command sandbox can block loopback HTTP even while `mbd` is
+listening. If `mb` reports `socket operation failed: connect` for the pinned
+loopback endpoint, use Codex's normal approval flow to run a read-only probe
+outside the sandbox.
+
+```sh
+mb version --server "$endpoint" --no-release-check --format json
+```
+
+When `server.reachable` is `true`, compare the CLI and daemon `currentTag`
+values and retry the original read through the approved execution path with
+the same store and endpoint. If approval is unavailable or the probe still
+fails, report the connection result and whether the document lookup was
+verified.
+
 # Discover the stored spelling
 
 Before creating or updating a note, search the selected project by name or distinctive topic words. Search terms are case-insensitive. The `--path-prefix` filter is case-sensitive, so use the project's verified spelling and trailing slash.
