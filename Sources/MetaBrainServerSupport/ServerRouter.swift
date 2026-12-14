@@ -16,11 +16,18 @@ public struct ServerRouter: Sendable {
     private let storeServer: MetaBrainStoreServer?
     private let storeRegistry: MetaBrainStoreRegistry?
     private let defaultStorePath: String
+    private var accessToken: ServerAccessToken?
 
     public init(storeServer: MetaBrainStoreServer? = nil) {
         self.storeServer = storeServer
         self.storeRegistry = nil
         self.defaultStorePath = ServerServeConfiguration.defaultStorePath
+    }
+
+    /// Authenticate all routes against one already-open store, without a store registry.
+    public init(sharing storeServer: MetaBrainStoreServer, accessToken: ServerAccessToken) {
+        self.init(storeServer: storeServer)
+        self.accessToken = accessToken
     }
 
     public init(
@@ -42,7 +49,26 @@ public struct ServerRouter: Sendable {
     }
 
     public func route(_ request: ServerHTTPRequest) async -> ServerHTTPResponse {
-        switch (request.method, normalizedPath(request.path)) {
+        let path = normalizedPath(request.path)
+        if let accessToken {
+            let credentials = request.headers.filter { $0.key.lowercased() == "authorization" }
+            guard credentials.count == 1, accessToken.accepts(authorization: credentials.first?.value) else {
+                return jsonResponse(
+                    statusCode: 401,
+                    payload: ServerErrorPayload(error: "unauthorized", message: "A valid access token is required."),
+                    additionalHeaders: ["WWW-Authenticate": "Bearer"]
+                )
+            }
+            let storeHeader = MetaBrainStoreRegistry.storePathHeader.lowercased()
+            guard path != "/v1/init", !request.headers.keys.contains(where: { $0.lowercased() == storeHeader }) else {
+                return jsonResponse(
+                    statusCode: 403,
+                    payload: ServerErrorPayload(error: "forbidden", message: "Cannot select or initialize a shared store.")
+                )
+            }
+        }
+
+        switch (request.method, path) {
         case (.get, "/health"):
             return jsonResponse(statusCode: 200, payload: ServerHealthPayload())
         case (_, "/health"):

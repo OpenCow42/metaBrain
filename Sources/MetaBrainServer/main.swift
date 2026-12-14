@@ -19,9 +19,13 @@ struct MetaBrainDaemonCommand: ParsableCommand {
               mbd serve --store .metabrain/store.leveldb --socket ~/.metabrain/mbd.sock
 
             Pass --host 127.0.0.1 --port 6374 to use loopback HTTP instead.
+
+            Share an existing store behind a trusted HTTPS reverse proxy:
+              mbd share --store .metabrain/store.leveldb --token-file ~/.metabrain/share.token
             """,
         subcommands: [
             Serve.self,
+            Share.self,
             Service.self,
             Version.self,
         ]
@@ -112,20 +116,7 @@ extension MetaBrainDaemonCommand {
                     storeRegistry: storeRegistry,
                     defaultStorePath: configuration.storePath
                 )
-                let server = ServerHTTPServer(configuration: configuration, router: router, logger: logger)
-                let shutdownSignals = ServerShutdownSignalHandler(server: server)
-                defer { shutdownSignals.cancel() }
-
-                try server.run { mode in
-                    let line: String
-                    switch mode {
-                    case .unixSocket(let path):
-                        line = "mbd serving on unix socket \(path)"
-                    case .loopback(let host, let port):
-                        line = "mbd serving on loopback http \(host):\(port)"
-                    }
-                    FileHandle.standardOutput.write(Data((line + "\n").utf8))
-                }
+                try runDaemon(configuration, router: router, logger: logger, action: "serving")
                 #else
                 _ = configuration
                 throw ValidationError("mbd serve is unavailable on this platform")
@@ -133,6 +124,44 @@ extension MetaBrainDaemonCommand {
             } catch {
                 throw ValidationError(String(describing: error))
             }
+        }
+    }
+
+    struct Share: ParsableCommand {
+        static let configuration = CommandConfiguration(
+            commandName: "share",
+            abstract: "Share one existing store over authenticated loopback HTTP.",
+            discussion: """
+                Configure a trusted HTTPS reverse proxy to forward requests to 127.0.0.1.
+                All routes require a bearer token. The store remains locked until shutdown.
+                """
+        )
+
+        @Option(name: .long, help: "Existing metaBrain store to open exclusively.")
+        var store: String
+
+        @Option(name: .long, help: "Private file containing 64 lowercase hexadecimal characters.")
+        var tokenFile: String
+
+        @Option(name: .long, help: "HTTP port on 127.0.0.1. Use 0 for an ephemeral port.")
+        var port = 6375
+
+        func run() throws {
+            #if canImport(Darwin) || canImport(Glibc) || canImport(WinSDK)
+            do {
+                let configuration = try ServerServeConfiguration(storePath: store, port: port)
+                let token = try ServerAccessToken(file: tokenFile)
+                let owner = try MetaBrainStoreServer(storePath: configuration.storePath, createIfMissing: false)
+                defer { owner.closeBlocking() }
+                let router = ServerRouter(sharing: owner, accessToken: token)
+                // Request paths and malformed headers can contain credentials.
+                try runDaemon(configuration, router: router, logger: .disabled, action: "sharing")
+            } catch {
+                throw ValidationError(String(describing: error))
+            }
+            #else
+            throw ValidationError("mbd share is unavailable on this platform")
+            #endif
         }
     }
 
@@ -380,6 +409,32 @@ extension MetaBrainDaemonCommand {
 }
 
 #if canImport(Darwin) || canImport(Glibc) || canImport(WinSDK)
+private func runDaemon(
+    _ configuration: ServerServeConfiguration,
+    router: ServerRouter,
+    logger: ServerStructuredLogger,
+    action: String
+) throws {
+    #if canImport(Darwin) || canImport(Glibc)
+    // A disconnected client must not terminate the daemon during a response.
+    ignoreSignal(SIGPIPE)
+    #endif
+    let server = ServerHTTPServer(configuration: configuration, router: router, logger: logger)
+    let shutdownSignals = ServerShutdownSignalHandler(server: server)
+    defer { shutdownSignals.cancel() }
+
+    try server.run { mode in
+        let line: String
+        switch mode {
+        case .unixSocket(let path):
+            line = "mbd \(action) on unix socket \(path)"
+        case .loopback(let host, let port):
+            line = "mbd \(action) on loopback http \(host):\(port)"
+        }
+        FileHandle.standardOutput.write(Data((line + "\n").utf8))
+    }
+}
+
 private final class ServerShutdownSignalHandler: @unchecked Sendable {
     private let lock = NSLock()
     private var sources: [DispatchSourceSignal] = []

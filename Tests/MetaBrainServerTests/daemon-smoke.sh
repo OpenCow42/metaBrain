@@ -48,6 +48,8 @@ if [[ "${VERSION_JSON}" != '{"currentTag":"9.8.7","releaseCheck":null,"server":n
 fi
 
 "${daemon_bin}" serve --help | rg -q -- '--maximum-concurrent-requests'
+"${daemon_bin}" share --help | rg -q -- '--token-file'
+python3 "$(dirname "$0")/share-smoke.py" "$daemon_bin" "$client_bin"
 "${daemon_bin}" service print --help | rg -q -- '--user'
 "${daemon_bin}" service install --help | rg -q -- '--now'
 "${daemon_bin}" service start --help | rg -q -- '--user'
