@@ -3,6 +3,8 @@ name: metabrain-personal-double
 description: Create, adopt, or consult a personal metaBrain wiki of the owner's preferences, decisions, and working habits across projects.
 ---
 
+For a profile request across workspaces, resolve the owner's [personal binding](../metabrain-wiki-cli/SKILL.md) with `--personal` before reading. Honor an explicit selection. Keep the profile separate from any current project's connection and verify the owner on the selected wiki. A request to consult it does not authorize copying preferences or sources into another store.
+
 # Create or adopt
 
 1. Establish whose profile this is and the owner's selected store, connection and dedicated virtual wiki root. A root such as `/personal` can sit alongside project wikis. Use the [wiki setup workflow](../metabrain-wiki/SKILL.md) for guide discovery, exact path spelling, adoption and collision checks. On an existing root, verify that its purpose and owner match before extending it. A planning or preview request covers inspection only.

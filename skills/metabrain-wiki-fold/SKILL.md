@@ -5,11 +5,11 @@ description: Create or preview an append-only summary of a bounded range of raw 
 
 # Select raw entries
 
-1. Pin the store, connection, and project. Read the guides and confirm the wiki has usable configuration and navigation. From this skill directory, run:
+1. Pin the store, connection, and project with the [CLI skill](../metabrain-wiki-cli/SKILL.md). Read the guides and confirm the wiki has usable configuration and navigation. From this skill directory, run:
    ```sh
    python3 scripts/select-fold.py --store "$store" --project "$root" --no-server
    ```
-   Substitute `--server "$endpoint"` for the selected daemon. Use `--mb PATH` if needed. The helper inspects current Markdown UUID notes directly under `<root>/_wiki/operations/` using `mb list` and `mb dump`. It selects up to 16 most recent raw entries, reports any shortfall, and returns the selected entries in chronological order (creation time, then path). For an explicitly chosen inclusive range, add `--from FIRST_VIRTUAL_PATH --through LAST_VIRTUAL_PATH`. Unknown or reversed endpoints and entries marked `wiki-operation=fold` are rejected. If the default selection has fewer than 16 entries, report the shortfall and stop before drafting. An explicitly chosen shorter range can be folded. Report the selection and boundaries before summarizing.
+   For a local daemon replace `--no-server` with `--server "$endpoint"`. For a shared wiki replace both `--store "$store"` and `--no-server` with the pinned `--server "$origin" --token-file "$token_file"`. Use `--mb PATH` if needed. The helper inspects current Markdown UUID notes directly under `<root>/_wiki/operations/` using `mb list` and `mb dump`. It selects up to 16 most recent raw entries, reports any shortfall, and returns the selected entries in chronological order (creation time, then path). For an explicitly chosen inclusive range, add `--from FIRST_VIRTUAL_PATH --through LAST_VIRTUAL_PATH`. Unknown or reversed endpoints and entries marked `wiki-operation=fold` are rejected. If the default selection has fewer than 16 entries, report the shortfall and stop before drafting. An explicitly chosen shorter range can be folded. Report the selection and boundaries before summarizing.
 2. Summarize meaningful changes, disputed or pending outcomes, and useful links in the selected entries. Include a source line for every contributing raw entry with a navigation link, the exact document ID, and its numeric version. Verify each citation against `mb get --id ID --version VERSION --format json`. The output path uses a SHA-256 digest of the ordered document ID and version pairs, so wording and timestamps of the fold do not affect its identity. Keep the summary and its log entry outside the raw source set.
 
 # Preview and apply

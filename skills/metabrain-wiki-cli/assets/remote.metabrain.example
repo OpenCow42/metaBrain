@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "remotes": {
+    "mine": {"server": "https://private.example.com", "tokenFile": "~/.config/metabrain/mine.token"},
+    "team": {"server": "https://team.example.com", "tokenFile": "~/.config/metabrain/team.token"}
+  },
+  "personal": "/personal",
+  "projects": {
+    "/personal": {"remote": "mine"},
+    "/projects/atlas": {"remote": "team", "default": "remote"},
+    "/projects/lab": {"remote": "team", "default": "local"}
+  }
+}

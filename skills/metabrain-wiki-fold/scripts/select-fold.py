@@ -6,7 +6,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
-import subprocess
+import sys
+
+# Keep installed skill directories byte-for-byte identical to the bundle.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "metabrain-wiki-cli/scripts"))
+from connection import add_connection, reader
 
 
 OPERATION = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.md", re.IGNORECASE)
@@ -67,32 +72,14 @@ def select(run, project, start, through):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mb", default="mb")
-    parser.add_argument("--store", required=True)
-    connection = parser.add_mutually_exclusive_group(required=True)
-    connection.add_argument("--no-server", action="store_true")
-    connection.add_argument("--server")
-    parser.add_argument("--project", required=True)
+    add_connection(parser)
     parser.add_argument("--from", dest="start")
     parser.add_argument("--through")
     args = parser.parse_args()
-    if not Path(args.store).is_dir():
-        parser.error("select an existing store directory")
-    if not args.project.startswith("/") or any(part in ("", ".", "..") for part in args.project.split("/")[1:]):
-        parser.error("use a normalized project root below /")
     if (args.start is None) != (args.through is None):
         parser.error("provide both --from and --through")
-    command = [args.mb, "--store", args.store]
-    command += ["--no-server"] if args.no_server else ["--server", args.server]
-
-    def run(*arguments):
-        result = subprocess.run([*command, *arguments, "--format", "json"], capture_output=True, text=True)
-        if result.returncode:
-            raise ValueError(result.stderr.strip() or "mb command failed")
-        return json.loads(result.stdout)
-
     try:
-        print(json.dumps(select(run, args.project, args.start, args.through), sort_keys=True))
+        print(json.dumps(select(reader(args), args.project, args.start, args.through), sort_keys=True))
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.exit(1, f"Unable to select fold sources: {error}\n")
 

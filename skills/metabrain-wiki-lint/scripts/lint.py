@@ -5,7 +5,12 @@ import argparse
 import json
 from pathlib import Path
 import re
-import subprocess
+import sys
+
+# Keep installed skill directories byte-for-byte identical to the bundle.
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "metabrain-wiki-cli/scripts"))
+from connection import add_connection, reader
 
 
 ATX = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+(.*)|$)")
@@ -131,38 +136,19 @@ def findings(run, root, properties, additional_indexes, check_external=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mb", default="mb")
-    parser.add_argument("--store", required=True)
-    connection = parser.add_mutually_exclusive_group(required=True)
-    connection.add_argument("--no-server", action="store_true")
-    connection.add_argument("--server")
-    parser.add_argument("--project", required=True)
+    add_connection(parser)
     properties = parser.add_mutually_exclusive_group()
     properties.add_argument("--require-property", action="append", metavar="NAME")
     properties.add_argument("--no-required-properties", action="store_true")
     parser.add_argument("--index", action="append", default=[], metavar="VIRTUAL_PATH")
     parser.add_argument("--check-external", action="store_true", help="Probe public HTTP(S) links from this machine")
     args = parser.parse_args()
-    if not Path(args.store).is_dir():
-        parser.error("select an existing store directory")
-    segments = args.project.split("/")[1:]
-    if not args.project.startswith("/") or any(segment in ("", ".", "..") for segment in segments):
-        parser.error("use a normalized project root below /")
     for path in args.index:
         if not path.startswith(args.project + "/") or any(part in ("", ".", "..") for part in path.split("/")[1:]):
             parser.error("--index requires a normalized descendant of the selected project")
-    command = [args.mb, "--store", args.store]
-    command += ["--no-server"] if args.no_server else ["--server", args.server]
-
-    def run(*arguments):
-        result = subprocess.run([*command, *arguments, "--format", "json"], capture_output=True, text=True)
-        if result.returncode:
-            raise ValueError(result.stderr.strip() or "mb command failed")
-        return json.loads(result.stdout)
-
     required = [] if args.no_required_properties else sorted(set(args.require_property or ["title"]))
     try:
-        print(json.dumps(findings(run, args.project, required, args.index, args.check_external), ensure_ascii=False, sort_keys=True))
+        print(json.dumps(findings(reader(args), args.project, required, args.index, args.check_external), ensure_ascii=False, sort_keys=True))
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
 

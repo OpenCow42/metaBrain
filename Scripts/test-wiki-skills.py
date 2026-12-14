@@ -393,6 +393,78 @@ class SkillsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
+    def test_machine_bindings_are_offline_and_exact(self):
+        home = self.work / "home"
+        config = home / ".metabrain/remote.metabrain"
+        config.parent.mkdir(parents=True)
+        project = "/projects/Atlas"
+        settings = {
+            "version": 1, "personal": "/personal",
+            "remotes": {
+                "mine": {"server": "https://private.example.com", "tokenFile": "~/private token"},
+                "team": {"server": "https://team.example.com:8443", "tokenFile": "~/team.token"},
+            },
+            "projects": {"/personal": {"remote": "mine"}, project: {"remote": "team"},
+                         "/lab": {"remote": "team", "default": "local"}},
+        }
+        script = REPO / "skills/metabrain-wiki-cli/scripts/connection.py"
+        # A checkout cannot supply a binding. No database or token files exist.
+        spoof = self.work / ".metabrain/remote.metabrain"
+        spoof.parent.mkdir()
+        spoof.write_text(json.dumps(settings))
+
+        def resolve(*args, fail=False):
+            result = subprocess.run([sys.executable, str(script), *args], cwd=self.work,
+                                    env=dict(os.environ, HOME=str(home), USERPROFILE=str(home)),
+                                    capture_output=True, text=True)
+            if fail:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertNotIn("sensitive", result.stderr)
+                return
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+
+        self.assertEqual(resolve("--project", project)["target"], "local")
+        resolve("--personal", fail=True)
+        resolve("--project", project, "--target", "remote", fail=True)
+        config.write_bytes((script.parents[1] / "assets/remote.metabrain.example").read_bytes())
+        self.assertEqual(resolve("--personal")["remote"], "mine")
+        self.assertEqual(resolve("--project", "/projects/atlas")["remote"], "team")
+        self.assertEqual(resolve("--project", "/projects/lab")["target"], "local")
+        config.write_text(json.dumps(settings))
+        self.assertEqual(resolve("--personal"), {
+            "project": "/personal", "target": "remote", "remote": "mine",
+            "options": ["--server", "https://private.example.com", "--token-file", str(home / "private token")],
+        })
+        self.assertEqual(resolve("--project", project)["remote"], "team")
+        for root in (project.lower(), project + "/sub", "/lab", "/other"):
+            self.assertEqual(resolve("--project", root), {"target": "local", "project": root})
+        self.assertEqual(resolve("--project", "/lab", "--target", "remote")["remote"], "team")
+        resolve("--project", "/lab/../personal", fail=True)
+        text = json.dumps(settings)
+        for bad in ("{", text.replace('"version": 1', '"version": 1, "version": 2'),
+                    text.replace('https://private', 'http://private'),
+                    text.replace("https://team", "https://sensitive@team"),
+                    text.replace("~/team.token", "relative"), text.replace('"local"', '"unknown"'),
+                    text.replace('{"remote": "team"}', '{"remote": "unknown"}')):
+            config.write_text(bad)
+            resolve("--project", project, fail=True)
+            self.assertEqual(resolve("--project", project, "--target", "local")["target"], "local")
+
+    def test_helpers_reject_mixed_and_incomplete_options(self):
+        origin = "https://team.example.com"
+        for skill, script in (("wiki-lint", "lint.py"), ("wiki-fold", "select-fold.py")):
+            for options in (["--server", origin], ["--no-server", "--token-file", "/token"],
+                            ["--store", self.work, "--server", origin, "--token-file", "/token"],
+                            ["--server", "http://127.0.0.1:6374", "--token-file", "/token"],
+                            ["--store", self.work, "--server", "auto"]):
+                result = self.skill_script(skill, script, "--project", "/wiki", "--mb", "must-not-run",
+                                           *options, check=False)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertNotIn("must-not-run", result.stderr)
+
     def test_case_discovery_before_proposing_a_path(self):
         _, common = self.fixture("empty")
         cli = [*common, "--no-server"]
