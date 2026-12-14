@@ -8,7 +8,7 @@ import Testing
 
 @Test func httpsClientValidatesAnExactOriginBeforeAttachingCredentials() throws {
     for value in [
-        "https://brain", "HTTPS://brain.example.com/", "https://brain.home.arpa:8443",
+        "https://brain", "https://brain-lab.example.com", "HTTPS://brain.example.com/", "https://brain.home.arpa:8443",
         "https://127.0.0.1:443", "https://[::1]:6375", "https://[fe80::a]"
     ] {
         #expect(try ServerHTTPSClient.parseOrigin(value).scheme == "https")
@@ -50,6 +50,7 @@ private final class HTTPSFixture: URLProtocol, @unchecked Sendable {
         switch path {
         case "/health": body = #"{"service":"mbd","status":"ok","version":"2.0"}"#
         case "/v1/version": body = #"{"currentTag":"2.0"}"#
+        case "/v1/empty": body = ""
         case "/v1/put-conditional": body = #"{"documentID":"abc","path":"/note","version":2,"operation":"put","status":"updated"}"#
         case "/v1/fail":
             client?.urlProtocol(self, didFailWithError: URLError(.serverCertificateUntrusted))
@@ -92,6 +93,7 @@ private final class HTTPSFixture: URLProtocol, @unchecked Sendable {
     }
     #expect(throws: ServerHTTPSError.unavailable) { try client.post("/v1/fail", response: PutOutput.self) }
     #expect(throws: ServerHTTPSError.invalidResponse) { try client.post("/v1/200", response: PutOutput.self) }
+    #expect(throws: ServerHTTPSError.invalidResponse) { try client.post("/v1/empty", response: PutOutput.self) }
     for error in [ServerHTTPSError.invalidOrigin, .invalidResponse, .invalidRoute, .unavailable] {
         #expect(!error.description.isEmpty)
     }

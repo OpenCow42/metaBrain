@@ -132,7 +132,13 @@ final class ServerHTTPSClient: Sendable {
             defer { done.signal() }
             guard error == nil, let http = response as? HTTPURLResponse else { return }
             result.withLock {
-                $0 = http.statusCode == 200 ? .success(data ?? Data()) : .failure(.http(http.statusCode))
+                if http.statusCode != 200 {
+                    $0 = .failure(.http(http.statusCode))
+                } else if let data, !data.isEmpty {
+                    $0 = .success(data)
+                } else {
+                    $0 = .failure(.invalidResponse)
+                }
             }
         }.resume()
         done.wait()
