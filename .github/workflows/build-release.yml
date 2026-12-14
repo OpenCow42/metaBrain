@@ -43,6 +43,7 @@ jobs:
           retention-days: 3
 
   windows:
+    if: contains(github.event.head_commit.message, '[linux only]') == false
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
