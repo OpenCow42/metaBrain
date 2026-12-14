@@ -45,9 +45,30 @@ public enum ServerClientError: Error, Equatable, Sendable, CustomStringConvertib
 }
 
 public struct MetaBrainServerClient: Sendable {
+    private enum Transport: Sendable {
+        case local(@Sendable (Data) throws -> Data)
+        case remote(ServerHTTPSClient)
+    }
+
     private let codec: ServerHTTPCodec
     private let storePath: String?
-    private let transport: @Sendable (Data) throws -> Data
+    private let transport: Transport
+
+    /// Connect to a single store selected by an authenticated HTTPS server.
+    public init(httpsOrigin: String, token: ServerAccessToken) throws {
+        try self.init(remote: ServerHTTPSClient(origin: httpsOrigin, token: token))
+    }
+
+    init(remote: ServerHTTPSClient) {
+        self.codec = ServerHTTPCodec()
+        self.storePath = nil
+        self.transport = .remote(remote)
+    }
+
+    public var isRemote: Bool {
+        if case .remote = transport { return true }
+        return false
+    }
 
     public init(
         socketPath: String,
@@ -58,7 +79,7 @@ public struct MetaBrainServerClient: Sendable {
         self.codec = codec
         self.storePath = storePath.map(Self.canonicalStorePath)
         if let endpoint = Self.loopbackHTTPEndpoint(from: socketPath) {
-            self.transport = { requestData in
+            self.transport = .local { requestData in
                 try Self.loopbackHTTPRoundTrip(
                     endpoint: endpoint,
                     requestData: requestData,
@@ -67,7 +88,7 @@ public struct MetaBrainServerClient: Sendable {
             }
         } else {
             let expandedPath = NSString(string: socketPath).expandingTildeInPath
-            self.transport = { requestData in
+            self.transport = .local { requestData in
                 try Self.unixSocketRoundTrip(path: expandedPath, requestData: requestData)
             }
         }
@@ -80,7 +101,7 @@ public struct MetaBrainServerClient: Sendable {
     ) {
         self.codec = codec
         self.storePath = storePath.map(Self.canonicalStorePath)
-        self.transport = transport
+        self.transport = .local(transport)
     }
 
     public func post<Response: Decodable & Sendable>(
@@ -225,8 +246,19 @@ public struct MetaBrainServerClient: Sendable {
         body: Data,
         response: Response.Type
     ) throws -> Response {
-        let responseData = try transport(requestData(method: method, path: path, body: body))
-        let httpResponse = try codec.parseResponse(responseData)
+        let httpResponse: ServerHTTPResponse
+        switch transport {
+        case .local(let roundTrip):
+            let responseData = try roundTrip(requestData(method: method, path: path, body: body))
+            httpResponse = try codec.parseResponse(responseData)
+        case .remote(let client):
+            let data = try client.request(method: method, path: path, body: body)
+            do {
+                return try MetaBrainJSON.decoder().decode(response, from: data)
+            } catch {
+                throw ServerHTTPSError.invalidResponse
+            }
+        }
         guard httpResponse.statusCode == 200 else {
             if let payload = try? MetaBrainJSON.decoder().decode(ServerErrorPayload.self, from: httpResponse.body) {
                 throw ServerClientError.serverError(
