@@ -31,7 +31,7 @@ jobs:
           apt-get download caddy
           dpkg-deb -x caddy_*.deb /tmp/caddy-tools
           export PATH="/tmp/caddy-tools/usr/bin:$PATH"
-          bash .github/scripts/verify-release-linux.sh 55bc4aabb9b3742dca51e8ba798fc3cc67535c37 | tee build.log
+          bash .github/scripts/verify-release-linux.sh b686d674e575c63c146b1e80d093b07e4bd1e9a2 | tee build.log
           work=$(sed -n 's/^BUILD_DIR=//p' build.log)
           mkdir -p validated
           cp "$work"/dist/*.tar.gz* "$work"/dist/*.deb* validated/

@@ -1,4 +1,4 @@
-$commit = '55bc4aabb9b3742dca51e8ba798fc3cc67535c37'
+$commit = 'b686d674e575c63c146b1e80d093b07e4bd1e9a2'
 $ErrorActionPreference = 'Stop'
 Remove-Item Env:METABRAIN_VERSION -ErrorAction SilentlyContinue
 $env:GIT_TERMINAL_PROMPT = '0'
