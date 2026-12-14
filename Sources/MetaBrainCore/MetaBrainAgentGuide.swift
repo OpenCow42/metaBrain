@@ -7,6 +7,8 @@ enum MetaBrainAgentGuide {
 
         Use metaBrain as this project's durable, searchable memory. Start in the project directory so `mb` discovers the nearest workspace store. Use `--store` to select a different store explicitly. Paths such as `/policies/Retention.md` refer to documents inside that store.
 
+        For a shared database, use the selected HTTPS origin and private token file together with `mb --server "$origin" --token-file "$token_file"` on each command. Omit `--store`. Keep the token out of notes and logs. If a request fails, check the same remote database before retrying a write.
+
         ## 1. Search before you answer or write
 
         Check what the project already knows. Start with a path, tag, or metadata filter. Use `--view refs` to shortlist documents and `--view evidence` when you need verbatim passages for an answer.

@@ -5,7 +5,7 @@ description: Inspect a selected metaBrain wiki through mb. Use to list project n
 
 # Pin the store and connection
 
-Use an explicitly selected local store path and project root. If the task already chose a daemon, use its explicit Unix socket or loopback HTTP URL. Otherwise use direct access. Include the same store and connection on every command. Report both, plus the normalized absolute virtual project root below `/`. Verify the selected local store already exists before reading. Surface an unavailable store or daemon without initializing a store or falling back to another connection. Avoid `--server auto`.
+Pin the selected connection and absolute virtual project root below `/` for the whole task. For a local store, verify the path exists and use the selected Unix socket, loopback HTTP URL or direct access. For a shared database, use the selected HTTPS origin and private token file together. Omit `--store` and check `server.reachable` with `"${MB[@]}" version --no-release-check`. Report the origin and project root without credentials. Keep the token out of notes, logs and URLs. Surface connection errors without initializing a store or falling back to another connection. Avoid `--server auto`.
 
 For reference audits, select a CLI that supports `mb lint --references`. In a source checkout, the matching built executable is `.build/debug/mb`. Keep the selected executable for inspection, apply, and verification.
 
@@ -15,6 +15,8 @@ Examples use a shell array for the common options. Fill in the actual values:
 MB=(mb --store "$store" --no-server)
 # For an explicitly chosen local daemon, use this array instead:
 # MB=(mb --store "$store" --server "$endpoint")
+# For an explicitly chosen shared database:
+# MB=(mb --server "$origin" --token-file "$token_file")
 "${MB[@]}" get /AGENTS.md --format json
 # Resolve an inferred root as described below before using it.
 "${MB[@]}" get "$root/AGENTS.md" --format json
