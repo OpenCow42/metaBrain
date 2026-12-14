@@ -94,6 +94,13 @@ LevelDB allows concurrent access from multiple threads inside one process, but a
 
 The v1 model is:
 
+- [Shared database](docs/remote-access.md): the client selects a final HTTPS
+  origin and a private token file together. A reverse proxy forwards requests
+  over loopback to `mbd share`. Its router checks the bearer token before
+  dispatch and rejects initialization and client store selection. One
+  `MetaBrainStoreServer` owns the existing store for the listener's lifetime.
+  The client uses the same JSON operations without local store discovery,
+  redirection or fallback. Explorer keeps its token in memory for the session.
 - CLI: store-backed commands normally make a short health probe to
   `http://127.0.0.1:6374`. If a healthy daemon is already listening there, the
   CLI stays thin by reading client-side files, sending JSON DTOs over loopback

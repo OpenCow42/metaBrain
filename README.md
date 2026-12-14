@@ -41,6 +41,8 @@ personal profile wiki to consult across projects.
   preserve original files.
 - [Run the local daemon][daemon] to share a store across tools, or
   [start it at login][autostart].
+- [Share one existing database over HTTPS](docs/remote-access.md) with
+  `mbd share`, a reverse proxy, and the CLI or MetaBrainExplorer.
 - [Develop metaBrain][development] or explore the [Swift library and store
   architecture][architecture]. See the [manifesto][manifesto] for the project goals.
 

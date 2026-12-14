@@ -195,6 +195,16 @@ the command entirely local. Complexity is `O(1)` relative to store size.
 not perform the GitHub release check. It is also `O(1)` relative to store size
 and does not open the store.
 
+### `mbd share` and HTTPS clients
+
+The sharing listener opens one existing database at startup and retains
+its handle. Each request scans the bounded headers for authorization and
+store selectors and compares a fixed-size token. Requests use the existing
+store operations without a registry lookup or an additional store scan.
+The CLI reads at most 67 token-file bytes, skips local discovery and sends
+JSON over HTTPS. Transport cost scales with request and response bytes,
+plus connection setup and network latency. The request body limit is 16 MiB.
+
 ### `mbd serve`
 
 The daemon server opens a foreground HTTP/1.1 listener over a Unix socket by

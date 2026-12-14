@@ -5,7 +5,13 @@ Start with the [quickstart](../README.md#quickstart) or see [installation](insta
 
 ## Choose a store
 
-Store-backed commands use the first applicable location in this order:
+To use a [shared HTTPS database](remote-access.md), pass
+`--server https://brain.example.com --token-file ~/.config/metabrain/share/token`
+or set `METABRAIN_REMOTE` and `METABRAIN_TOKEN_FILE` together. The server
+selects the database. Omit `--store`. A failed request ends the remote
+operation without opening a local database.
+
+Local store commands use the first applicable location in this order:
 
 1. The explicit `--store <path>` option, which can appear before or after the
    subcommand.

@@ -4,6 +4,15 @@
 [endpoints](#feature-parity-endpoint-set). For the underlying process model,
 see [Architecture](ARCHITECTURE.md#process-model).
 
+## Share one existing database
+
+`mbd share --store /srv/metabrain/store.leveldb --token-file /private/token`
+holds one existing store open on 127.0.0.1:6375. A trusted HTTPS proxy on
+the same host forwards authenticated requests. Every route requires a
+bearer token, including health and version. The listener rejects store
+selection and initialization. Follow the [deployment and client guide](docs/remote-access.md)
+for token generation, proxy settings, API details and recovery.
+
 ## Run the daemon
 
 Start a foreground daemon with the loopback address that `mb` automatically
@@ -26,7 +35,7 @@ see [daemon autostart](docs/daemon-autostart.md).
 
 ### CLI relationship
 
-Store commands first select a store, then probe the default loopback endpoint.
+Local store commands first select a store, then probe the default loopback endpoint.
 When a healthy daemon answers, the CLI sends the selected store path with the
 request. Otherwise the CLI opens the same store directly. Specify an
 endpoint with `--server` or skip probing with `--no-server`.

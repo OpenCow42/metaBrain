@@ -1,4 +1,4 @@
-.Dd November 24, 2026
+.Dd December 14, 2026
 .Dt MB 1
 .Os
 .Sh NAME
@@ -8,11 +8,12 @@
 .Nm
 .Op Fl Fl store Ar store
 .Op Fl Fl server Ar endpoint | Fl Fl no-server
+.Op Fl Fl token-file Ar file
 .Ar command
 .Op Ar arguments ...
 .Sh DESCRIPTION
 .Nm
-operates on a local metaBrain store directly or through the
+operates on a local store directly or on a local or shared store through the
 .Nm mbd
 daemon.
 Read the selected store's own agent manual with
@@ -40,12 +41,30 @@ Run
 for the command list or
 .Cm mb man search
 for a command's current flags.
+.Sh SHARED DATABASES
+Pair
+.Fl Fl server Ar https-origin
+with
+.Fl Fl token-file Ar file
+to connect through a trusted HTTPS proxy to
+.Cm mbd share .
+The private file contains 64 lowercase hexadecimal characters.
+The server selects the database.
+Omit
+.Fl Fl store .
+Remote commands refuse redirects and never fall back to local access.
 .Sh ENVIRONMENT
 .Bl -tag -width "METABRAIN_STORE"
 .It Ev METABRAIN_STORE
 Store location when no explicit
 .Fl Fl store
 is supplied.
+.It Ev METABRAIN_REMOTE
+HTTPS origin to use together with
+.Ev METABRAIN_TOKEN_FILE
+when no explicit connection options are supplied.
+.It Ev METABRAIN_TOKEN_FILE
+Path to the private bearer token file for the selected HTTPS origin.
 .El
 .Sh CITATION AUDIT
 .Cm mb lint
