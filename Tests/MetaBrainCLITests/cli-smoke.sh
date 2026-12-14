@@ -252,6 +252,45 @@ assert_remove_version_json() {
 "${METABRAIN[@]}" help prune | rg -q 'Prune document versions using a retention policy'
 "${METABRAIN[@]}" help delete | rg -q 'Delete a document and all retained versions'
 "${METABRAIN[@]}" help remove-version | rg -q 'Remove one retained historical document version'
+# Both remote settings must come from the same source. Exercise the failure
+# path with a closed local HTTPS endpoint and no existing database.
+(
+    unset METABRAIN_REMOTE METABRAIN_TOKEN_FILE
+    export METABRAIN_STORE="$TMP_DIR/must-stay-absent.leveldb"
+    token_file="$TMP_DIR/access.token"
+    (umask 077; printf '%064d\n' 0 > "$token_file")
+    origin=https://127.0.0.1:1
+    expect_remote_failure() {
+        local expected="$1"
+        shift
+        if "$@" >"$TMP_DIR/remote.out" 2>"$TMP_DIR/remote.err"; then
+            echo "Expected remote client failure" >&2
+            exit 1
+        fi
+        rg -Fq -- "$expected" "$TMP_DIR/remote.err"
+        if rg -q '0{64}' "$TMP_DIR/remote.err" "$TMP_DIR/remote.out"; then
+            echo "Remote client leaked a credential" >&2
+            exit 1
+        fi
+    }
+    remote=("${METABRAIN[@]}" --server "$origin" --token-file "$token_file")
+    expect_remote_failure 'Use --server' "${METABRAIN[@]}" --server "$origin" get /test
+    expect_remote_failure 'Use --server' "${METABRAIN[@]}" --token-file "$token_file" get /test
+    expect_remote_failure 'HTTP requires' "${METABRAIN[@]}" --server http://brain.example.com:6375 put /test nope
+    expect_remote_failure 'Expected an HTTPS origin' "${METABRAIN[@]}" --server http://127.0.0.1:6374 --token-file "$token_file" get /test
+    expect_remote_failure 'conflicts' "${remote[@]}" --no-server put /test nope
+    expect_remote_failure 'Omit --store' "${remote[@]}" --store "$METABRAIN_STORE" get /test
+    expect_remote_failure 'Initialize the database locally' "${remote[@]}" init
+    expect_remote_failure 'HTTPS request failed' "${remote[@]}" put /test nope
+    export METABRAIN_REMOTE="$origin"
+    expect_remote_failure 'Set METABRAIN_REMOTE' "${METABRAIN[@]}" get /test
+    export METABRAIN_TOKEN_FILE="$token_file"
+    expect_remote_failure 'Use --server' "${METABRAIN[@]}" --server https://another.example.com get /test
+    expect_remote_failure 'HTTPS request failed' "${METABRAIN[@]}" put /test nope
+    "${METABRAIN[@]}" version --no-release-check | rg -q '"reachable":false'
+    "${METABRAIN[@]}" --no-server version --no-release-check | rg -q '"server":null'
+    test ! -e "$METABRAIN_STORE"
+)
 VERSION_DEFAULT_JSON="$(METABRAIN_VERSION=9.8.7 "${METABRAIN[@]}" version --no-release-check)"
 if ! printf '%s\n' "$VERSION_DEFAULT_JSON" | rg -F -q '"currentTag":"9.8.7"'; then
     echo "Expected version default JSON output without release check, got: $VERSION_DEFAULT_JSON" >&2
@@ -408,7 +447,7 @@ if "${METABRAIN[@]}" init --unknown-option 2>"$TMP_DIR/init-invalid.err"; then
     echo "Expected invalid init option to fail" >&2
     exit 1
 fi
-rg -F -q 'Usage: mb init [--store <store>] [--server <server>] [--no-server] [--format <format>] [--empty]' "$TMP_DIR/init-invalid.err"
+rg -F -q 'Usage: mb init [--store <store>] [--server <server>] [--token-file <token-file>] [--no-server] [--format <format>] [--empty]' "$TMP_DIR/init-invalid.err"
 
 if "${METABRAIN[@]}" search query --limit 0 2>"$TMP_DIR/search-invalid.err"; then
     echo "Expected invalid search limit to fail" >&2
@@ -1393,28 +1432,28 @@ if "${METABRAIN[@]}" versions --store "$STORE" 2>"$TMP_DIR/missing-version-refer
     exit 1
 fi
 rg -q 'Provide exactly one of --id, --path, or a positional path' "$TMP_DIR/missing-version-reference.err"
-rg -F -q 'Usage: mb versions [--store <store>] [--server <server>] [--no-server] [--id <id>] [--path <path>] [<path>] [--format <format>]' "$TMP_DIR/missing-version-reference.err"
+rg -F -q 'Usage: mb versions [--store <store>] [--server <server>] [--token-file <token-file>] [--no-server] [--id <id>] [--path <path>] [<path>] [--format <format>]' "$TMP_DIR/missing-version-reference.err"
 
 if "${METABRAIN[@]}" delete --store "$STORE" 2>"$TMP_DIR/missing-delete-reference.err"; then
     echo "Expected missing delete reference options to fail" >&2
     exit 1
 fi
 rg -q 'Provide exactly one of --id, --path, or a positional path' "$TMP_DIR/missing-delete-reference.err"
-rg -F -q 'Usage: mb delete [--store <store>] [--server <server>] [--no-server] [--id <id>] [--path <path>] [<path>] [--format <format>]' "$TMP_DIR/missing-delete-reference.err"
+rg -F -q 'Usage: mb delete [--store <store>] [--server <server>] [--token-file <token-file>] [--no-server] [--id <id>] [--path <path>] [<path>] [--format <format>]' "$TMP_DIR/missing-delete-reference.err"
 
 if "${METABRAIN[@]}" remove-version --store "$STORE" --sequence 1 2>"$TMP_DIR/missing-remove-version-reference.err"; then
     echo "Expected missing remove-version reference options to fail" >&2
     exit 1
 fi
 rg -q 'Provide exactly one of --id, --path, or a positional path' "$TMP_DIR/missing-remove-version-reference.err"
-rg -F -q 'Usage: mb remove-version [--store <store>] [--server <server>] [--no-server] [--id <id>] [--path <path>] [<path>] [--format <format>] --sequence <sequence>' "$TMP_DIR/missing-remove-version-reference.err"
+rg -F -q 'Usage: mb remove-version [--store <store>] [--server <server>] [--token-file <token-file>] [--no-server] [--id <id>] [--path <path>] [<path>] [--format <format>] --sequence <sequence>' "$TMP_DIR/missing-remove-version-reference.err"
 
 if "${METABRAIN[@]}" remove-version --store "$STORE" /versions/remove-json 2>"$TMP_DIR/missing-remove-version-sequence.err"; then
     echo "Expected missing remove-version sequence to fail" >&2
     exit 1
 fi
 rg -q 'Missing expected (argument|option).*--sequence <sequence>' "$TMP_DIR/missing-remove-version-sequence.err"
-rg -F -q 'Usage: mb remove-version [--store <store>] [--server <server>] [--no-server] [--id <id>] [--path <path>] [<path>] [--format <format>] --sequence <sequence>' "$TMP_DIR/missing-remove-version-sequence.err"
+rg -F -q 'Usage: mb remove-version [--store <store>] [--server <server>] [--token-file <token-file>] [--no-server] [--id <id>] [--path <path>] [<path>] [--format <format>] --sequence <sequence>' "$TMP_DIR/missing-remove-version-sequence.err"
 
 if "${METABRAIN[@]}" remove-version --store "$STORE" /versions/remove-json --sequence 0 2>"$TMP_DIR/zero-remove-version-sequence.err"; then
     echo "Expected zero remove-version sequence to fail" >&2
@@ -1427,7 +1466,7 @@ if "${METABRAIN[@]}" prune --store "$STORE" --path /notes/today 2>"$TMP_DIR/miss
     exit 1
 fi
 rg -q 'Provide one of --keep-all, --keep-last, or --keep-within' "$TMP_DIR/missing-retention.err"
-rg -F -q 'Usage: mb prune [--store <store>] [--server <server>] [--no-server] [--id <id>] [--path <path>] [<path>] [--keep-all] [--keep-last <keep-last>] [--keep-within <keep-within>] [--format <format>]' "$TMP_DIR/missing-retention.err"
+rg -F -q 'Usage: mb prune [--store <store>] [--server <server>] [--token-file <token-file>] [--no-server] [--id <id>] [--path <path>] [<path>] [--keep-all] [--keep-last <keep-last>] [--keep-within <keep-within>] [--format <format>]' "$TMP_DIR/missing-retention.err"
 
 if "${METABRAIN[@]}" get --store "$STORE" 2>"$TMP_DIR/missing-reference.err"; then
     echo "Expected missing reference options to fail" >&2

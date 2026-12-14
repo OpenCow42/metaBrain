@@ -48,7 +48,7 @@ struct MetaBrainCommand: AsyncParsableCommand {
 
         Run mb init to create a store. Set ref to a value returned by search.
 
-        Store selection uses --store, then METABRAIN_STORE, then the nearest
+        Local store selection uses --store, then METABRAIN_STORE, then the nearest
         ancestor .metabrain/store.leveldb, starting in the current directory.
         When no store exists, init and put can create .metabrain/store.leveldb in
         the current directory. Other store-backed commands require an existing
@@ -56,7 +56,11 @@ struct MetaBrainCommand: AsyncParsableCommand {
         Store-backed commands auto-use a healthy local daemon at
         http://127.0.0.1:6374 when one is already running.
         Pass --server to force a daemon endpoint, or --no-server to force direct
-        LevelDB access.
+        LevelDB access. For a shared database, use both remote flags:
+          mb --server https://brain.example.com --token-file ~/.config/metabrain/share.token tree /
+        Alternatively set METABRAIN_REMOTE and METABRAIN_TOKEN_FILE together.
+        The HTTPS server selects the store. Omit --store. Remote failures never
+        fall back to a local store.
         """
 
     static let configuration = CommandConfiguration(
@@ -94,6 +98,59 @@ struct MetaBrainCommand: AsyncParsableCommand {
     }
 }
 
+struct ConnectionOptions: ParsableArguments {
+    @Option(help: "Unix socket path, loopback HTTP URL such as http://127.0.0.1:6374, auto, or an HTTPS origin with --token-file.")
+    var server: String?
+
+    @Option(help: "Private file containing the shared server's access token. Use with --server https://host[:port].")
+    var tokenFile: String?
+
+    @Flag(help: "Skip daemon detection and ignore remote environment settings.")
+    var noServer = false
+
+    func remote() throws -> (endpoint: String, client: MetaBrainServerClient)? {
+        if noServer {
+            guard server == nil, tokenFile == nil else {
+                throw ValidationError("--no-server conflicts with --server and --token-file.")
+            }
+            return nil
+        }
+
+        // Select the origin and token as a pair. An explicit endpoint must never
+        // receive the credentials of a different server from the environment.
+        let endpoint: String
+        let file: String
+        if server != nil || tokenFile != nil {
+            if let server, tokenFile == nil {
+                if server.hasPrefix("http://") {
+                    guard let parts = URLComponents(string: server), let port = parts.port,
+                          (0...65535).contains(port),
+                          ["http://localhost:\(port)", "http://127.0.0.1:\(port)"].contains(server) else {
+                        throw ValidationError("HTTP requires a loopback host and port. Use HTTPS for a shared database.")
+                    }
+                    return nil
+                }
+                if !server.contains("://") && !server.lowercased().hasPrefix("https:") { return nil }
+            }
+            guard let server, let tokenFile else {
+                throw ValidationError("Use --server https://host[:port] and --token-file together.")
+            }
+            (endpoint, file) = (server, tokenFile)
+        } else {
+            let environment = ProcessInfo.processInfo.environment
+            let origin = environment["METABRAIN_REMOTE"]
+            let path = environment["METABRAIN_TOKEN_FILE"]
+            guard origin != nil || path != nil else { return nil }
+            guard let origin, let path else {
+                throw ValidationError("Set METABRAIN_REMOTE and METABRAIN_TOKEN_FILE together.")
+            }
+            (endpoint, file) = (origin, path)
+        }
+        let token = try ServerAccessToken(file: URL.expandingShellPath(file, isDirectory: false).path)
+        return (endpoint, try MetaBrainServerClient(httpsOrigin: endpoint, token: token))
+    }
+}
+
 struct StoreOptions: ParsableArguments {
     static let defaultLoopbackServer: String = {
         let defaultPort = ServerServeConfiguration.defaultLoopbackPort
@@ -111,19 +168,21 @@ struct StoreOptions: ParsableArguments {
     @Option(help: "Store path. Overrides METABRAIN_STORE and ancestor discovery.")
     var store: String?
 
-    @Option(help: "Unix socket path, loopback HTTP URL such as http://127.0.0.1:6374, or auto for daemon mode.")
-    var server: String?
-
-    @Flag(help: "Skip daemon auto-detection and open the LevelDB store directly.")
-    var noServer = false
+    @OptionGroup var connection: ConnectionOptions
 
     func serverClient(createIfMissing: Bool = false) throws -> MetaBrainServerClient? {
-        guard !noServer else {
+        if let remote = try connection.remote() {
+            guard store == nil else {
+                throw ValidationError("A shared HTTPS server selects its own database. Omit --store.")
+            }
+            return remote.client
+        }
+        guard !connection.noServer else {
             return nil
         }
 
         let endpoint: String
-        if let server, server != "auto" {
+        if let server = connection.server, server != "auto" {
             endpoint = server
         } else {
             let probe = MetaBrainServerClient(
@@ -350,6 +409,9 @@ extension MetaBrainCommand {
 
         func run() async throws {
             if let client = try storeOptions.serverClient(createIfMissing: true) {
+                guard !client.isRemote else {
+                    throw ValidationError("Initialize the database locally before sharing it.")
+                }
                 let result: InitializeOutput = try client.post("/v1/init", request: ServerInitializeRequest(empty: empty))
                 try printInitializeOutput(result, format: output.format)
                 return
@@ -1805,16 +1867,12 @@ extension MetaBrainCommand {
     struct Version: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             commandName: "version",
-            abstract: "Print the metaBrain version, local daemon version, and GitHub release status."
+            abstract: "Print the metaBrain version, daemon version, and GitHub release status."
         )
 
         @OptionGroup var output: TextOutputFormatOptions
 
-        @Option(help: "Unix socket path, loopback HTTP URL such as http://127.0.0.1:6374, or auto for the default local daemon.")
-        var server: String?
-
-        @Flag(help: "Skip local daemon version detection.")
-        var noServer = false
+        @OptionGroup var connection: ConnectionOptions
 
         @Flag(name: .customLong("no-release-check"), help: "Skip the GitHub latest release check.")
         var noReleaseCheck = false
@@ -1837,7 +1895,7 @@ extension MetaBrainCommand {
 
         func run() async throws {
             let currentTag = currentSoftwareTag()
-            let serverVersion = resolveServerVersion(server: server, noServer: noServer)
+            let serverVersion = try resolveServerVersion(connection)
             let releaseCheck: ReleaseCheckOutput?
 
             if noReleaseCheck {
@@ -1895,13 +1953,17 @@ extension MetaBrainCommand {
     }
 }
 
-private func resolveServerVersion(server: String?, noServer: Bool) -> ServerVersionOutput? {
-    guard !noServer else {
+private func resolveServerVersion(_ connection: ConnectionOptions) throws -> ServerVersionOutput? {
+    let remote = try connection.remote()
+    guard !connection.noServer else {
         return nil
     }
 
     let endpoint: String
-    if let server, server != "auto" {
+    let server = connection.server
+    if let remote {
+        endpoint = remote.endpoint
+    } else if let server, server != "auto" {
         endpoint = server
     } else {
         endpoint = StoreOptions.defaultLoopbackServer
@@ -1910,7 +1972,7 @@ private func resolveServerVersion(server: String?, noServer: Bool) -> ServerVers
     let timeout = server == nil || server == "auto"
         ? StoreOptions.autoProbeTimeoutMilliseconds
         : StoreOptions.daemonRequestTimeoutMilliseconds
-    let client = MetaBrainServerClient(
+    let client = remote?.client ?? MetaBrainServerClient(
         socketPath: endpoint,
         requestTimeoutMilliseconds: timeout
     )
@@ -2445,7 +2507,7 @@ private func cliArgumentsWithGlobalOptions(_ arguments: [String]) -> [String] {
         let argument = arguments[index]
         let option = argument.prefix(while: { $0 != "=" })
         switch option {
-        case "--store", "--server":
+        case "--store", "--server", "--token-file":
             hasStoreOption = hasStoreOption || option == "--store"
             index += option.count == argument.count ? 2 : 1
         case "--no-server":
