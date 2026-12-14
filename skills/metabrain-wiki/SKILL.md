@@ -6,8 +6,9 @@ description: Set up, adopt, or autonomously maintain a metaBrain project wiki an
 # Select the wiki
 
 - Establish the store, connection, and absolute virtual project root below `/`. Use the user's selection or a clearly established selection for this task. When inferring a root or creating wiki paths, [check sibling names for case variants](../metabrain-wiki-cli/SKILL.md#discover-the-stored-spelling) before treating a path as new. Normalize path separators and trailing slashes, reject dot segments, and use the selected exact root plus a slash to establish descendants.
+- Before any store reads, [resolve and pin the connection](../metabrain-wiki-cli/SKILL.md) for this root. For a request to configure a shared wiki on a machine, follow the [machine setup](../metabrain-wiki-cli/references/remote.md). Pass the resolved selection to every delegated skill.
 - Read the virtual `/AGENTS.md`, then `<root>/AGENTS.md` if present. Preserve both documents. Read `<root>/_wiki/config.json` when present and use its version and mode. Treat unreadable documents, connection failures, and malformed configuration as errors. A missing optional guide is fine.
-- Verify the selected store exists before inspecting it. A missing store requires a separate initialization request. Use the selected store and connection for the whole workflow. For an explicitly selected HTTPS connection, follow the [CLI guide](../metabrain-wiki-cli/SKILL.md) and check the server's store identity in reviewed previews. Network research requires the user's authorization.
+- Verify the selected store exists before inspecting it. A missing store requires a separate initialization request. Use the selected store and connection for the whole workflow. For a selected HTTPS connection, follow the [CLI guide](../metabrain-wiki-cli/SKILL.md) and check the server's store identity in reviewed previews. Network research requires the user's authorization.
 
 # Set up or adopt a project wiki
 
@@ -26,6 +27,8 @@ Follow [autonomous maintenance](references/maintenance.md) to enable or pause a 
 
 Use this skill for setup. Check the active host's available skills before handing off.
 
+- [metabrain-reconcile](../metabrain-reconcile/SKILL.md) to compare a local and shared wiki, pull knowledge or reconcile both.
+- [metabrain-upload](../metabrain-upload/SKILL.md) to consolidate local knowledge into the current remote wiki.
 - [metabrain-personal-double](../metabrain-personal-double/SKILL.md) for a cross-project personal profile or a question about the owner's preferences.
 - [metabrain-personal-double-maintain](../metabrain-personal-double-maintain/SKILL.md) for enabling, pausing or running maintenance on that profile.
 - `metabrain-wiki-cli` for inspection and navigation.
@@ -43,4 +46,4 @@ Use this skill for setup. Check the active host's available skills before handin
 - `metabrain-markdown` for working with Markdown properties, links, passages, and embeds.
 - `metabrain-bases` for inspecting or editing a saved table.
 
-If the requested skill is unavailable, say so and identify any supported local read that matches the request.
+If the requested skill is unavailable, say so and identify any supported read on the selected connection that matches the request.

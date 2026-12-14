@@ -465,6 +465,112 @@ class SkillsTest(unittest.TestCase):
                 self.assertEqual(result.stdout, "")
                 self.assertNotIn("must-not-run", result.stderr)
 
+    @unittest.skipIf(os.name == "nt", "Disposable executable uses a Unix shebang")
+    def test_pinned_remote_helpers_and_live_consolidation(self):
+        # A strict CLI adapter checks every pin and directs HTTPS calls to a second
+        # disposable database. Actual TLS is exercised by test-remote-access.py.
+        info, common = self.fixture("initialized")
+        _, other = self.fixture("empty")
+        local = [*other, "--no-server"]
+        remote = [*common, "--no-server"]
+        root = info["project"]
+        pin = ["--server", "https://team.example.com", "--token-file", str(self.work / "private token")]
+        shim = self.work / "pinned-mb"
+        shim.write_text(f"""#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+if args[:4] == {pin!r}:
+    args = {remote!r} + args[4:]
+elif args[:3] == {local[1:]!r}:
+    args = {local!r} + args[3:]
+else:
+    sys.exit('unexpected connection')
+os.execv(args[0], args)
+""")
+        shim.chmod(0o700)
+        self.install("--apply")
+        shared = ["--mb", shim, "--project", root, *pin]
+        for host in (".claude", ".agents"):
+            for name, script in (("wiki-lint", "lint.py"), ("wiki-fold", "select-fold.py")):
+                helper = self.work / host / "skills" / ("metabrain-" + name) / "scripts" / script
+                report = subprocess.run([sys.executable, helper, *shared], capture_output=True, text=True, check=True)
+                self.assertEqual(json.loads(report.stdout), self.skill_script(
+                    name, script, "--mb", MB, "--project", root, *remote[1:]))
+        self.assertIn("Copied 0", self.install("--apply").stdout)
+
+        path = root + "/notes/settings.md"
+        local_only = root + "/notes/shortcuts.md"
+        self.mb(local, "put", path, "Prefer small commits.")
+        self.mb(local, "put", local_only, "List available shortcuts.")
+        self.mb(local, "put", root + "/_wiki/operations/private.md", "Never export this.")
+        self.mb(remote, "put", path, "Record test results.", "--tag", "keep")
+        self.mb(remote, "put", root + "/notes/Shortcuts.md", "List available shortcuts.")
+        for cli in (local, remote):
+            self.mb(cli, "put", root + "/notes/same.md", "Already on both.")
+        # Same body as the remote capture and decision, but missing original and claim data.
+        for suffix in ("/opaque.md", "/decision.md"):
+            original = self.mb(remote, "get", root + suffix)
+            self.mb(local, "put", "--", root + suffix, original["body"])
+        local_before = self.project_snapshot(local, root)
+        remote_before = self.project_snapshot(remote, root)
+
+        def compare(*extra, check=True):
+            return self.skill_script("reconcile", "compare.py", *shared, "--local-store", local[2],
+                                     "--local-direct", *extra, check=check)
+
+        # Exercise the actual CLI with a missing credential. No network request or local fallback.
+        disconnected = self.skill_script("reconcile", "compare.py", "--mb", MB, "--project", root, *pin,
+                                         "--local-store", local[2], "--local-direct", check=False)
+        self.assertNotEqual(disconnected.returncode, 0)
+        self.assertEqual(disconnected.stdout, "")
+        self.assertIn("token file", disconnected.stderr)
+        report = compare()
+        self.assertNotIn("Prefer small commits", json.dumps(report))
+        rows = {row["path"]: row for row in report["rows"]}
+        self.assertEqual(rows[path]["state"], "different")
+        self.assertEqual(rows[local_only]["state"], "localOnly")
+        self.assertEqual(rows[root + "/notes/Shortcuts.md"]["state"], "remoteOnly")
+        self.assertEqual(rows[root + "/notes/same.md"]["state"], "same")
+        self.assertIn("claims", rows[root + "/decision.md"]["fields"])
+        self.assertIn("sourceCapture", rows[root + "/opaque.md"]["fields"])
+        self.assertTrue(all(p.startswith(root + "/") and "/_wiki/" not in p for p in rows))
+        self.assertNotIn(root + "/AGENTS.md", rows)
+        self.assertNotIn(root + "/index.md", rows)
+        self.assertEqual({match["reason"] for match in report["possibleMatches"]}, {"case", "body"})
+        self.assertEqual(compare("--path", path)["rows"], [rows[path]])
+        for bad in (info["decoy"], root + "/../escape"):
+            failure = compare("--path", bad, check=False)
+            self.assertNotEqual(failure.returncode, 0)
+            self.assertFalse(failure.stdout)
+        self.assertEqual(self.project_snapshot(remote, root), remote_before)
+        self.assertEqual(self.project_snapshot(local, root), local_before)
+
+        def propose():
+            current = self.mb(remote, "get", path)
+            source = self.mb(local, "get", path)
+            if source["body"] in current["body"]:
+                return None
+            operation = str(uuid.uuid4())
+            docs, observed, _ = self.navigation(remote, root, operation, path, "Consolidate settings")
+            docs.append(self.proposed_note(path, current["body"] + "\n" + source["body"], current))
+            preview = self.inspect_operation(remote, root, operation, docs, "--check-citations")
+            self.assert_observed_targets(preview, {**observed, path: current})
+            return preview
+
+        stale = propose()
+        self.mb(remote, "put", path, "Record test results and OS.", "--body-only", "--if-version", "1")
+        self.assertNotEqual(self.apply_preview(remote, stale, check=False).returncode, 0)
+        self.assertEqual(compare("--path", path)["rows"][0]["remote"]["version"], 2)
+        fresh = propose()
+        self.assertNotEqual(self.apply_preview(local, fresh, check=False).returncode, 0)
+        receipt = self.apply_preview(remote, fresh)
+        self.assertEqual(self.apply_preview(remote, fresh), receipt)
+        merged = self.mb(remote, "get", path)
+        self.assertEqual(merged["tags"], ["keep"])
+        self.assertEqual(merged["body"], "Record test results and OS.\nPrefer small commits.")
+        self.assertIsNone(propose())
+        self.assertEqual(self.project_snapshot(local, root), local_before)
+
     def test_case_discovery_before_proposing_a_path(self):
         _, common = self.fixture("empty")
         cli = [*common, "--no-server"]
