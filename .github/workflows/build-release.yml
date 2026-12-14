@@ -42,6 +42,32 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  arm64-https:
+    needs: verify
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-metabrain-1.8.0-ubuntu-arm64
+          path: validated
+      - name: Verify the packaged client in a disposable trust environment
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          apt-get download caddy
+          dpkg-deb -x caddy_*.deb /tmp/caddy-tools
+          export PATH="/tmp/caddy-tools/usr/bin:$PATH"
+          cd validated
+          sha256sum -c metabrain_1.8.0_arm64.deb.sha256
+          dpkg-deb -x metabrain_1.8.0_arm64.deb package
+          git fetch https://github.com/OpenCow42/metaBrain.git b686d674e575c63c146b1e80d093b07e4bd1e9a2 --depth 1
+          git show b686d674e575c63c146b1e80d093b07e4bd1e9a2:Scripts/test-remote-access.py > fixture.py
+          docker pull swift:6.3.2-noble
+          python3 ../.github/scripts/arm64-https.py --bin-dir package/usr/bin
+
   windows:
     if: contains(github.event.head_commit.message, '[linux only]') == false
     runs-on: windows-2022

@@ -43,14 +43,7 @@ cd "$work"
 python3 Tests/MetaBrainCLITests/operation-history.py "$scratch/operation/store.leveldb" "$scratch/deb/usr/bin/mb" --no-server
 METABRAIN_DAEMON_BIN="$scratch/deb/usr/bin/mbd" METABRAIN_CLIENT_BIN="$scratch/deb/usr/bin/mb" \
   bash Tests/MetaBrainServerTests/daemon-smoke.sh
-if [[ "$deb_arch" == arm64 ]]; then
-  # The fixture calls the exact packaged CLI in a temporary filesystem.
-  cp "$GITHUB_WORKSPACE/.github/scripts/isolated-root.py" "$scratch/isolated_root.py"
-  sed -e 's/if read.returncode and shutil.which("proot"):/if read.returncode:/' \
-      -e '/mb = \["proot"/c\                    from isolated_root import isolated_client\n                    mb = isolated_client(work, mb[0], cert, token_file)' \
-      Scripts/test-remote-access.py > "$scratch/https.py"
-  python3 "$scratch/https.py" --bin-dir "$scratch/deb/usr/bin"
-else
+if [[ "$deb_arch" == amd64 ]]; then
   python3 Scripts/test-remote-access.py --bin-dir "$scratch/deb/usr/bin"
 fi
 printf 'VERIFIED=%s %s\n' "$deb_arch" "$commit"
