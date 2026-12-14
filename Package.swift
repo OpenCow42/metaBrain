@@ -101,7 +101,8 @@ let package = Package(
         .target(
             name: "MetaBrainServerSupport",
             dependencies: [
-                "MetaBrainCore"
+                "MetaBrainCore",
+                .product(name: "Crypto", package: "swift-crypto")
             ],
             linkerSettings: [
                 .linkedLibrary("ws2_32", .when(platforms: [.windows]))
