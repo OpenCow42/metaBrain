@@ -22,14 +22,61 @@ Start a session in the selected project with a current `mb` on your executable s
 
 Use `$metabrain-update` in Codex or `/metabrain-update` in Claude Code to check the latest release, update `mb` and `mbd` together, restart the existing daemon, or refresh bundled metaBrain skills for a selected project. The updater uses the release's skill bundle and compares installed copies before replacing them so local edits are preserved. [Updater skill](../skills/metabrain-update/SKILL.md)
 
+## Use the same wikis on several machines
+
+On each machine install the same skill bundle and use `mb` 1.8.0 or later.
+A single shared wiki can serve all your machines. You can still select a local
+wiki when offline. This is on-demand access. Enabling a server never copies
+the existing local database or schedules background synchronization.
+
+1. Set up [HTTPS sharing](remote-access.md) once per shared database. Everyone with the token can read and write **the entire database**. Keep the personal wiki on a private server when teammates have access to the project server.
+2. On each client, place the private token files outside checkouts. Create `~/.metabrain/remote.metabrain` next to the usual home store using [this JSON template](../skills/metabrain-wiki-cli/assets/remote.metabrain.example) and [setup guide](../skills/metabrain-wiki-cli/references/remote.md). Set `personal` to the owner's existing root. Bind each exact wiki root in `projects` to its named remote. A binding defaults to remote. Use `"default":"local"` to keep that server available on request. No binding keeps the current local workflow.
+3. Check each selection from the bundle root. These lookups print the destination and CLI options without opening token files or contacting a server.
+
+   ```sh
+   python3 skills/metabrain-wiki-cli/scripts/connection.py --personal
+   python3 skills/metabrain-wiki-cli/scripts/connection.py --project /projects/atlas
+   python3 skills/metabrain-wiki-cli/scripts/connection.py --project /projects/atlas --target local
+   ```
+
+4. Ask the wiki skill to verify the shared wiki. It checks server reachability and reads the selected guides. For an empty destination, ask it to set up the wiki first. For an owner profile, establish the same owner on both sides. A failed remote request stops the operation. Explicit user and host pins override these defaults. If your host always pins a local database, allow it to use the skill's configured bindings for the roots you want to share.
+
+The skills read this file from the user's home directory across all checkouts.
+Ordinary `mb` commands keep their [existing selection rules](cli.md#choose-a-store).
+Use the same virtual spelling on each machine. Say “use my local wiki” to work
+locally, or “use the shared wiki” to override a local default for one task.
+
+### Consolidate existing copies
+
+Start with one machine and one root. For example, in Codex use the following requests.
+
+- `$metabrain-reconcile Compare my local coding preferences with my private shared profile. Show conflicting guidance.`
+- `$metabrain-upload Upload my local /projects/atlas decisions to the shared Atlas wiki. Consolidate matching topics and keep independent team changes.`
+- `$metabrain-reconcile Bring this machine's /projects/atlas up to date from the shared wiki. Keep my local additions.`
+
+A comparison without a clear destination is read-only. An upload writes only to the
+remote. For an explicit two-way request, the agent verifies one destination before
+updating the other. The stores commit independently. Repeat the comparison on
+each machine against the **current** server. Resolve outstanding disagreements
+with the owner. Once consolidated, ordinary skill requests on every machine can
+work directly on the same shared wiki.
+
+The comparison helper reads the selected current notes, including claims and
+original-file identities. The agent checks meaning, retained evidence, aliases
+and corrections. It leaves disputed material for review. It rebuilds citations
+against destination revisions and records substantive changes through the
+destination's own reviewed operations. A repeat with no new knowledge adds no
+log entry. These workflows preserve independent history and never propagate
+deletions. For a large project start with one topic or subtree.
+
 ## Set up or adopt a wiki
 
 If you need a store, run `mb init` from your project directory. Invoke
 `$metabrain-wiki` in Codex or `/metabrain-wiki` in Claude Code and ask it to
-preview a wiki at `/projects/storage-review` in that store. Give it the absolute
+preview a wiki at `/projects/storage-review` in that store. For a local wiki give it the absolute
 path to the store, typically the project's `.metabrain/store.leveldb`. Choose
 direct access with `--no-server` or give the Unix socket or loopback endpoint of
-your daemon. The skill reads the store's virtual `/AGENTS.md` and the project's
+your daemon. For a shared wiki use the configured root or select the HTTPS origin and private token file together, omitting `--store`. The skill reads the store's virtual `/AGENTS.md` and the project's
 optional `AGENTS.md`.
 
 When an agent proposes `/projects/MetaBrain`, the skills first list the children of `/projects`. If only `metabrain` matches, the agent uses that stored spelling. If both `metaBrain` and `metabrain` exist, an exact selection from the user or project guide settles the choice. Otherwise the agent presents both paths. The same check applies to new folder and note names inside the project. [Skill commands](../skills/metabrain-wiki-cli/SKILL.md#discover-the-stored-spelling)
@@ -63,12 +110,12 @@ A personal double is a wiki about one owner. Choose an existing store and a dedi
 
 - **Ingest** supplies original files or text and an origin. A preview-only request leaves the store untouched. An ingest request stages the exact bytes and verifies the proposed citations before applying the batch. Repeated capture of the same digest and origin in the project reuses the source note. A different origin can have its own note while sharing the bytes. The reviewed operation commits notes, claims, index, recent activity, and its UUID log entry together. [Claim evidence](claim-evidence.md)
 - **Retrieve** asks for terms, optional filters, and a budget. Native BM25 ranks lexical matches under the selected project. Results include paths, versioned references, and truncation status. The budget counts serialized UTF-8 bytes. Explicit references are reopened and checked against the project before their passages are returned. [Evidence reads](evidence.md#find-and-reopen-evidence)
-- **Query** answers from the local project. Quick verifies direct evidence, Standard also searches related notes and link neighbors, and Deep probes competing evidence, distinct sources, and gaps. Answers show disagreements and cite retained passages. These reads leave project notes and the operation log untouched.
+- **Query** answers from the selected wiki. Quick verifies direct evidence, Standard also searches related notes and link neighbors, and Deep probes competing evidence, distinct sources, and gaps. Answers show disagreements and cite retained passages. These reads leave project notes and the operation log untouched.
 - **Save** searches the selected project by name or topic first. For an existing note, it reads and updates the exact path returned. For a new note, it checks the parent folder for matching names and case variants before creation. It preserves the selected wording and evidence and saves the note and navigation changes together. Ask for a preview to see the proposed changes first. [Reviewed project operations](wiki-operations.md#commit-related-notes-together)
 
 ## Research, capture a page, or review a decision
 
-- **Autoresearch** agrees on the question, public-source scope or local-only scope, and stopping budget. It starts with local evidence, contacts public sources only with explicit authorization, and returns a dossier with provenance, disagreements, and gaps. A request to file or merge results in its own versioned operation. [Autoresearch skill](../skills/metabrain-autoresearch/SKILL.md)
+- **Autoresearch** agrees on the question, public-source scope or local-only scope, and stopping budget. It starts with the selected wiki, contacts public sources only with explicit authorization, and returns a dossier with provenance, disagreements, and gaps. A request to file or merge results in its own versioned operation. [Autoresearch skill](../skills/metabrain-autoresearch/SKILL.md)
 - **Defuddle** previews capture from a supplied HTTP or HTTPS URL with zero outgoing requests. Supply an HTML or Markdown original to capture locally. The wiki retains the original bytes, and extraction metadata records any requested extraction that actually ran. [Defuddle skill](../skills/metabrain-defuddle/SKILL.md) · [Original-byte recovery](wiki-operations.md#capture-and-recover-an-original-file)
 - **Think** weighs verified evidence and hypotheses, gives a recommendation and its strongest counterargument, and identifies a test and the result that would change the decision. A request to save it uses the versioned write workflow. [Think skill](../skills/metabrain-think/SKILL.md)
 
@@ -80,7 +127,7 @@ A personal double is a wiki about one owner. Choose an existing store and a dedi
 
 ## Inspect or edit project formats
 
-Use the same pinned store and connection you use for the wiki, with an explicit virtual project root. The following Bash commands preview the fixture's board and saved table and check the decision note's links. Set `store` to the fixture's printed store path. For a daemon-backed store, replace `--no-server` with `--server "$endpoint"` in the common options.
+Use the same pinned store and connection you use for the wiki, with an explicit virtual project root. The following Bash commands preview the fixture's board and saved table and check the decision note's links. Set `store` to the fixture's printed store path. For a daemon-backed store, replace `--no-server` with `--server "$endpoint"` in the common options. For a shared wiki use `MB=(mb --server "$origin" --token-file "$token_file")` instead of the local array.
 
 ```bash
 MB=(mb --store "$store" --no-server)
@@ -94,7 +141,7 @@ root=/projects/storage-review
 - **Markdown** uses native properties and citation indexing to check links and open headings or blocks. Embedded targets can be indexed, and percent comments are excluded from citation extraction. Use `mb get` for the original source or an exact passage. Use `mb operation inspect --check-citations` to verify proposed targets and compare their returned passages to the intended evidence. Use `mb links` and `mb lint` after apply. [Markdown skill](../skills/metabrain-markdown/SKILL.md) · [Markdown citations and properties](evidence.md#markdown-citations)
 - **Bases** previews table columns and row limits with global and view filters applied together. An unsupported filter anywhere in the definition stops the preview before any rows are returned. Report its source expression and preserve it byte-for-byte when editing another field. [Bases skill](../skills/metabrain-bases/SKILL.md)
 
-For Canvas or Bases drafts, add `--body-file DRAFT` to preview the proposed body before inspecting the reviewed operation. These commands work with direct and daemon connections. In the optional MetaBrainExplorer viewer, select the stored board or table in a configured wiki. Click a Canvas file card to open the note. Use **Source** to view its stored JSON or YAML. Version history is available in either the viewer or `mb versions PATH`. [Reviewed project operations](wiki-operations.md#commit-related-notes-together) · [Local plan](second-brain-plan.md)
+For Canvas or Bases drafts, add `--body-file DRAFT` to preview the proposed body before inspecting the reviewed operation. These commands work with direct, local daemon and shared HTTPS connections. In the optional MetaBrainExplorer viewer, select the stored board or table in a configured wiki. Click a Canvas file card to open the note. Use **Source** to view its stored JSON or YAML. Version history is available in either the viewer or `mb versions PATH`. [Reviewed project operations](wiki-operations.md#commit-related-notes-together) · [Local plan](second-brain-plan.md)
 
 ## Skill reference
 
@@ -105,6 +152,8 @@ For Canvas or Bases drafts, add `--body-file DRAFT` to preview the proposed body
 | `metabrain-personal-double` | Create or consult an owner's cross-project profile wiki. |
 | `metabrain-personal-double-maintain` | Enable or pause upkeep and reconcile approved evidence with the profile. |
 | `metabrain-wiki-cli` | Read notes, inspect the selected store, and follow links. |
+| `metabrain-reconcile` | Compare local and remote knowledge, pull selected changes or reconcile both copies. |
+| `metabrain-upload` | Merge selected local knowledge into the live remote wiki. |
 | `metabrain-wiki-ingest` | Capture supplied originals and relate their evidence to project claims. |
 | `metabrain-wiki-retrieve` | Return ranked passages and versioned references under a budget. |
 | `metabrain-wiki-query` | Answer from the selected project at Quick, Standard, or Deep depth. |

@@ -99,6 +99,11 @@ dumps and original exports use the client filesystem. For reviewed wiki
 operations, retain the server's store identity and path in the preview and
 apply it through the same endpoint.
 
+For Codex and Claude Code, [configure shared wikis on each client](skills.md#use-the-same-wikis-on-several-machines)
+with `~/.metabrain/remote.metabrain`. This optional skill setting can select
+different servers for a personal profile and a team wiki. It leaves ordinary
+CLI selection and the local store unchanged.
+
 ## API and recovery
 
 Use a hostname, IPv4 address or bracketed IPv6 address with an optional port.

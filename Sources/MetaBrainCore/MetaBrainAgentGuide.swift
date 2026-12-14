@@ -70,7 +70,7 @@ enum MetaBrainAgentGuide {
 
         If the metaBrain skills are installed in your agent, start with `$metabrain-wiki` in Codex or `/metabrain-wiki` in Claude Code. Give it the virtual project root, such as `/projects/atlas`. It checks for project configuration, a project index, and a recent-activity note. For an existing project, it identifies occupied paths and applies missing setup when requested. A preview request returns proposed changes. Read the store and project guidance before proposing changes.
 
-        Use the same store, daemon endpoint or direct connection, and project root for the rest of the task. Keep the wiki's operation entry with the changes it describes in the reviewed operation.
+        The bundled skills can select a shared wiki using an exact root in this machine’s optional `~/.metabrain/remote.metabrain`. Use `metabrain-wiki-cli` to resolve it. Explicit selections take precedence. Keep personal and team wikis separately bound. Ordinary `mb` commands do not read this file. Keep the same connection and project root through verification. If the remote fails, stop and report it. Keep the wiki's operation entry with the changes it describes in the reviewed operation.
 
         Ask the wiki skill to enable autonomous maintenance for a project. Its project guide records the scope. On ingest the agent follows the catalog and evidence, updates affected summaries and navigation in one versioned operation, and records the reason. Ask what changed to inspect retained revisions, or ask to undo an operation to prepare a compensating edit. Pause maintenance through the same skill.
 
@@ -78,10 +78,12 @@ enum MetaBrainAgentGuide {
 
         For preferences shared across projects, select a dedicated personal wiki root and use `metabrain-personal-double` to create or consult the owner profile. Use `metabrain-personal-double-maintain` to enable updates from approved sources, apply corrections, or pause upkeep.
 
+        Use `metabrain-reconcile` to compare a local wiki with its shared counterpart. Specify the destination before applying changes. Use `metabrain-upload` to consolidate selected local knowledge into the current remote wiki, preserving independent edits and reporting unresolved disagreements.
+
         Use `mb preview /projects/atlas/decisions.base --project /projects/atlas` to preview a saved table. Pass `--body-file` to inspect a local draft before proposing any store changes. The same command checks JSON Canvas boards.
 
         Use `mb man search` for CLI options. Use `mb ensure-guide` to install this guide in an existing store that lacks it.
         """ + "\n",
-        metadata: ["guide-revision": "13"]
+        metadata: ["guide-revision": "14"]
     )
 }
