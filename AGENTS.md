@@ -6,6 +6,7 @@ These rules apply to the whole `metaBrain` repository. They are here to keep age
 
 - Update the affected documentation as part of every new feature. The feature is complete when its docs explain how to use the behavior that ships.
 - Review the README, command help and manual, public API and server docs, architecture, and complexity notes for affected behavior. Verify changed examples against the implementation.
+- When a new feature changes an agent workflow or gives agents a useful new capability, update the relevant bundled skills in [`skills/`](skills/) as part of the feature. Verify the updated instructions and examples against the shipped behavior.
 - When the recommended workflow changes, update the [bundled store guide](Sources/MetaBrainCore/MetaBrainAgentGuide.swift) as well. That guide becomes the virtual `/AGENTS.md` in new stores. This file guides contributors to the repository.
 
 ## Commit Discipline
