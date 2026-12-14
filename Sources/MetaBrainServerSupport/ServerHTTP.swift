@@ -102,18 +102,7 @@ public struct ServerHTTPCodec: Sendable {
             throw ServerHTTPCodecError.unsupportedMethod(methodName)
         }
 
-        var headers: [String: String] = [:]
-        for line in lines.dropFirst() where !line.isEmpty {
-            guard let colon = line.firstIndex(of: ":") else {
-                throw ServerHTTPCodecError.malformedHeader(line)
-            }
-            let name = String(line[..<colon]).trimmingCharacters(in: .whitespacesAndNewlines)
-            let value = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !name.isEmpty else {
-                throw ServerHTTPCodecError.malformedHeader(line)
-            }
-            headers[name] = value
-        }
+        let headers = try Self.headers(from: lines.dropFirst(), request: true)
 
         let bodyStart = headerEnd + 4
         let declaredLength = try contentLength(from: headers)
@@ -192,7 +181,8 @@ public struct ServerHTTPCodec: Sendable {
             throw ServerHTTPCodecError.invalidUTF8
         }
 
-        return try contentLength(from: Self.headers(from: headerText.components(separatedBy: "\r\n").dropFirst()))
+        let lines = headerText.components(separatedBy: "\r\n")
+        return try contentLength(from: Self.headers(from: lines.dropFirst(), request: true))
     }
 
     private func headerEndIndex(in data: Data) throws -> Int {
@@ -216,8 +206,11 @@ public struct ServerHTTPCodec: Sendable {
         return length
     }
 
-    private static func headers<T: Sequence>(from lines: T) throws -> [String: String] where T.Element == String {
+    private static func headers<T: Sequence>(
+        from lines: T, request: Bool = false
+    ) throws -> [String: String] where T.Element == String {
         var headers: [String: String] = [:]
+        var singletons = Set<String>()
         for line in lines where !line.isEmpty {
             guard let colon = line.firstIndex(of: ":") else {
                 throw ServerHTTPCodecError.malformedHeader(line)
@@ -225,6 +218,14 @@ public struct ServerHTTPCodec: Sendable {
             let name = String(line[..<colon]).trimmingCharacters(in: .whitespacesAndNewlines)
             let value = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty else { throw ServerHTTPCodecError.malformedHeader(line) }
+            if request {
+                // Reject ambiguous credentials and framing before the dictionary can overwrite them.
+                let field = name.lowercased()
+                if field == "transfer-encoding" ||
+                    ((field == "authorization" || field == "content-length") && !singletons.insert(field).inserted) {
+                    throw ServerHTTPCodecError.malformedHeader(field)
+                }
+            }
             headers[name] = value
         }
         return headers

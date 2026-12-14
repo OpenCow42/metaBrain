@@ -142,3 +142,21 @@ import Testing
     #expect(ServerHTTPCodecError.invalidContentLength("abc").description == "invalid Content-Length header: abc")
     #expect(ServerHTTPCodecError.incompleteBody(expected: 3, actual: 2).description == "HTTP body is incomplete: expected 3 bytes, got 2")
 }
+
+@Test func httpCodecRejectsAmbiguousCredentialsAndFraming() throws {
+    let codec = ServerHTTPCodec()
+    for (field, lines) in [
+        ("authorization", "Authorization: one\r\nAuthorization: two"),
+        ("authorization", "authorization: one\r\nAuthorization: two"),
+        ("content-length", "Content-Length: 0\r\ncontent-length: 1"),
+        ("transfer-encoding", "Transfer-Encoding: chunked"),
+    ] {
+        let request = Data("GET /health HTTP/1.1\r\n\(lines)\r\n\r\n".utf8)
+        #expect(throws: ServerHTTPCodecError.malformedHeader(field)) {
+            try codec.parseRequest(request)
+        }
+        #expect(throws: ServerHTTPCodecError.malformedHeader(field)) {
+            try codec.expectedRequestBodyByteCount(request)
+        }
+    }
+}
