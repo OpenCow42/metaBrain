@@ -1,7 +1,7 @@
-name: Build metaBrain 1.8.0 release packages
+name: Build metaBrain 1.9.0 release packages
 on:
   push:
-    branches: [codex/build-1.8.0]
+    branches: [codex/build-1.9.0]
 permissions:
   contents: read
 jobs:
@@ -31,13 +31,13 @@ jobs:
           apt-get download caddy
           dpkg-deb -x caddy_*.deb /tmp/caddy-tools
           export PATH="/tmp/caddy-tools/usr/bin:$PATH"
-          bash .github/scripts/verify-release-linux.sh b686d674e575c63c146b1e80d093b07e4bd1e9a2 | tee build.log
+          bash .github/scripts/verify-release-linux.sh 8c5be788c325757e7d8111804b5b8ccfd180ac52 | tee build.log
           work=$(sed -n 's/^BUILD_DIR=//p' build.log)
           mkdir -p validated
           cp "$work"/dist/*.tar.gz* "$work"/dist/*.deb* validated/
       - uses: actions/upload-artifact@v4
         with:
-          name: verified-metabrain-1.8.0-ubuntu-${{ matrix.arch }}
+          name: verified-metabrain-1.9.0-ubuntu-${{ matrix.arch }}
           path: validated/
           if-no-files-found: error
           retention-days: 3
@@ -51,7 +51,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: verified-metabrain-1.8.0-ubuntu-arm64
+          name: verified-metabrain-1.9.0-ubuntu-arm64
           path: validated
       - name: Verify the packaged client in a disposable trust environment
         run: |
@@ -61,10 +61,10 @@ jobs:
           dpkg-deb -x caddy_*.deb /tmp/caddy-tools
           export PATH="/tmp/caddy-tools/usr/bin:$PATH"
           cd validated
-          sha256sum -c metabrain_1.8.0_arm64.deb.sha256
-          dpkg-deb -x metabrain_1.8.0_arm64.deb package
-          git fetch https://github.com/OpenCow42/metaBrain.git b686d674e575c63c146b1e80d093b07e4bd1e9a2 --depth 1
-          git show b686d674e575c63c146b1e80d093b07e4bd1e9a2:Scripts/test-remote-access.py > fixture.py
+          sha256sum -c metabrain_1.9.0_arm64.deb.sha256
+          dpkg-deb -x metabrain_1.9.0_arm64.deb package
+          git fetch https://github.com/OpenCow42/metaBrain.git 8c5be788c325757e7d8111804b5b8ccfd180ac52 --depth 1
+          git show 8c5be788c325757e7d8111804b5b8ccfd180ac52:Scripts/test-remote-access.py > fixture.py
           docker pull swift:6.3.2-noble
           python3 ../.github/scripts/arm64-https.py --bin-dir package/usr/bin
 
@@ -82,7 +82,7 @@ jobs:
           ./.github/scripts/build-windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-1.8.0
+          name: windows-1.9.0
           path: validated/
           if-no-files-found: error
           retention-days: 3
@@ -95,7 +95,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: windows-1.8.0
+          name: windows-1.9.0
           path: validated
       - name: Verify the portable archive on a fresh machine
         shell: pwsh
@@ -107,7 +107,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: verified-metabrain-1.8.0-ubuntu-*
+          pattern: verified-metabrain-1.9.0-ubuntu-*
           path: validated
           merge-multiple: true
       - name: Generate APT indexes for both architectures
@@ -119,26 +119,26 @@ jobs:
           git clone --quiet --depth 1 https://github.com/OpenCow42/apt-repo.git apt-repo
           git -C apt-repo rev-parse HEAD > apt-base.txt
           cd validated
-          sha256sum -c metabrain_1.8.0_amd64.deb.sha256 metabrain_1.8.0_arm64.deb.sha256
-          cp metabrain_1.8.0_{amd64,arm64}.deb ../apt-repo/pool/main/m/metabrain/
+          sha256sum -c metabrain_1.9.0_amd64.deb.sha256 metabrain_1.9.0_arm64.deb.sha256
+          cp metabrain_1.9.0_{amd64,arm64}.deb ../apt-repo/pool/main/m/metabrain/
           cd ../apt-repo
           for suite in ubuntu24.04 ubuntu26.04 stable; do
             for arch in amd64 arm64; do
               index="dists/$suite/main/binary-$arch"
               dpkg-scanpackages --arch "$arch" pool > "$index/Packages"
               gzip -n -kf "$index/Packages"
-              grep -Fxq "Filename: pool/main/m/metabrain/metabrain_1.8.0_$arch.deb" "$index/Packages"
+              grep -Fxq "Filename: pool/main/m/metabrain/metabrain_1.9.0_$arch.deb" "$index/Packages"
             done
             mv "dists/$suite/Release" "../previous-Release.$suite"
             apt-ftparchive release "dists/$suite" > "../Release.$suite"
             mv "../Release.$suite" "dists/$suite/Release"
           done
-          tar -czf ../apt-indexes-1.8.0.tar.gz dists
+          tar -czf ../apt-indexes-1.9.0.tar.gz dists
       - uses: actions/upload-artifact@v4
         with:
-          name: apt-metadata-1.8.0
+          name: apt-metadata-1.9.0
           path: |
             apt-base.txt
-            apt-indexes-1.8.0.tar.gz
+            apt-indexes-1.9.0.tar.gz
           if-no-files-found: error
           retention-days: 3
