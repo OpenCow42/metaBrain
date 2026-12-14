@@ -36,17 +36,29 @@ swift build --quiet --product mb --enable-code-coverage --build-path "${build_di
 echo "Building coverage-instrumented daemon..."
 swift build --quiet --product mbd --enable-code-coverage --build-path "${build_dir}/coverage-daemon"
 
-test_binary="$(find "${build_dir}" -path '*/metaBrainPackageTests.xctest/Contents/MacOS/metaBrainPackageTests' -type f | head -n 1)"
-if [[ ! -x "${test_binary}" ]]; then
-  test_binary="${build_dir}/debug/metaBrainPackageTests.xctest"
-fi
-test_profile="${build_dir}/debug/codecov/default.profdata"
+test_products="${build_dir}/debug"
+test_profile="${test_products}/codecov/default.profdata"
+# Swift Build emits one bundle per target. Older SwiftPM versions link the
+# package tests together. Always pair the binaries with this build's profile.
+test_executable() {
+  local name="$1" products="${test_products}"
+  if [[ ! -e "$products/$name.xctest" ]]; then
+    name=metaBrainPackageTests
+  fi
+  if [[ -d "$products/$name.xctest" ]]; then
+    echo "$products/$name.xctest/Contents/MacOS/$name"
+  else
+    echo "$products/$name.xctest"
+  fi
+}
+core_binary="$(test_executable MetaBrainCoreTests)"
+support_binary="$(test_executable MetaBrainServerSupportTests)"
 cli_binary="${build_dir}/coverage-cli/debug/mb"
 cli_codecov_dir="$(dirname "${cli_binary}")/codecov"
 daemon_binary="${build_dir}/coverage-daemon/debug/mbd"
 daemon_codecov_dir="$(dirname "${daemon_binary}")/codecov"
 
-if [[ ! -x "${test_binary}" || ! -s "${test_profile}" || ! -x "${cli_binary}" || ! -x "${daemon_binary}" ]]; then
+if [[ ! -x "${core_binary}" || ! -x "${support_binary}" || ! -s "${test_profile}" || ! -x "${cli_binary}" || ! -x "${daemon_binary}" ]]; then
   echo "Unable to locate SwiftPM coverage artifacts." >&2
   exit 1
 fi
@@ -83,7 +95,7 @@ fi
 merged_profile="${cli_codecov_dir}/merged-core-cli-daemon.profdata"
 "${llvm_profdata}" merge -sparse "${test_profile}" "${cli_profiles[@]}" "${daemon_profiles[@]}" -o "${merged_profile}"
 
-core_report="$("${llvm_cov}" report "${test_binary}" \
+core_report="$("${llvm_cov}" report "${core_binary}" \
   -instr-profile "${merged_profile}" \
   Sources/MetaBrainCore)"
 
@@ -91,7 +103,7 @@ cli_report="$("${llvm_cov}" report "${cli_binary}" \
   -instr-profile "${merged_profile}" \
   Sources/MetaBrainCLI)"
 
-server_support_report="$("${llvm_cov}" report "${test_binary}" \
+server_support_report="$("${llvm_cov}" report "${support_binary}" \
   -instr-profile "${merged_profile}" \
   Sources/MetaBrainServerSupport)"
 
