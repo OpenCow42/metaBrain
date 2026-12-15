@@ -24,27 +24,30 @@ Use `$metabrain-update` in Codex or `/metabrain-update` in Claude Code to check 
 
 ## Use the same wikis on several machines
 
-On each machine install the same skill bundle and use `mb` 1.8.0 or later.
-A single shared wiki can serve all your machines. You can still select a local
-wiki when offline. This is on-demand access. Enabling a server never copies
-the existing local database or schedules background synchronization.
+Install the same skill bundle on each machine and use `mb` 1.8.0 or later
+for HTTPS access. The 1.10.0 skill bundle can discover project wikis from
+one shared catalog. A local wiki is available on request, including offline.
+Enabling a server never copies local knowledge or schedules synchronization.
 
 1. Set up [HTTPS sharing](remote-access.md) once per shared database. Everyone with the token can read and write **the entire database**. Keep the personal wiki on a private server when teammates have access to the project server.
-2. On each client, place the private token files outside checkouts. Create `~/.metabrain/remote.metabrain` next to the usual home store using [this JSON template](../skills/metabrain-wiki-cli/assets/remote.metabrain.example) and [setup guide](../skills/metabrain-wiki-cli/references/remote.md). Set `personal` to the owner's existing root. Bind each exact wiki root in `projects` to its named remote. A binding defaults to remote. Use `"default":"local"` to keep that server available on request. No binding keeps the current local workflow.
-3. Check each selection from the bundle root. These lookups print the destination and CLI options without opening token files or contacting a server.
+2. To share the same project names across machines, [register the shared wikis](../skills/metabrain-wiki-cli/references/remote.md#register-shared-projects) on that server. Use the established case for each `/projects/<name>` wiki and register aliases for former names where appropriate. A shared `/software-portfolio` wiki can link to the projects and document cross-project relationships.
+3. On each client, place the private token files outside checkouts. Create `~/.metabrain/remote.metabrain` using the [JSON template](../skills/metabrain-wiki-cli/assets/remote.metabrain.example). Replace the example remotes and token paths. Set `"sharedProjects": {"remote": "team"}` to use the catalog on the named remote. Use `projects` for exact bindings, including `"/software-portfolio": {"remote": "team"}` if you share that wiki. Use `"default":"local"` on an exact binding to keep that server available on request. Bind the owner's existing `personal` root separately. Remove `sharedProjects` for exact bindings only.
+4. Check each selection from the bundle root. The following examples use the [example catalog](../skills/metabrain-wiki-cli/assets/shared-project-catalog.example.json) on the configured server. The middle command reads the server and returns `/projects/NorthStar`. The personal and local commands resolve without a network request.
 
    ```sh
    python3 skills/metabrain-wiki-cli/scripts/connection.py --personal
-   python3 skills/metabrain-wiki-cli/scripts/connection.py --project /projects/atlas
-   python3 skills/metabrain-wiki-cli/scripts/connection.py --project /projects/atlas --target local
+   python3 skills/metabrain-wiki-cli/scripts/connection.py --project /projects/north-star
+   python3 skills/metabrain-wiki-cli/scripts/connection.py --project /projects/NorthStar --target local
    ```
 
-4. Ask the wiki skill to verify the shared wiki. It checks server reachability and reads the selected guides. For an empty destination, ask it to set up the wiki first. For an owner profile, establish the same owner on both sides. A failed remote request stops the operation. Explicit user and host pins override these defaults. If your host always pins a local database, allow it to use the skill's configured bindings for the roots you want to share.
+5. Ask the wiki skill to verify the shared wiki. It checks server reachability and reads the selected guides. For a new shared wiki, specify the server and exact root, set up the wiki, then register it. For an owner profile, establish the same owner on both sides. A failed remote lookup stops that workflow.
 
 The skills read this file from the user's home directory across all checkouts.
 Ordinary `mb` commands keep their [existing selection rules](cli.md#choose-a-store).
-Use the same virtual spelling on each machine. Say “use my local wiki” to work
-locally, or “use the shared wiki” to override a local default for one task.
+Explicit user and host pins take precedence. On a host that always pins a local
+database, you can tell the host to use the skill resolver for configured project
+requests before pinning the local database. Say “use my local wiki” to work locally,
+or “use the shared wiki” to override a local default for one task.
 
 ### Consolidate existing copies
 

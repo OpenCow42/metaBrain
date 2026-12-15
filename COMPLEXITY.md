@@ -178,6 +178,15 @@ Source staging and verified export each process O(B) bytes for an original of B 
 
 ## Command Details
 
+### Shared project discovery in the skills
+
+Exact machine bindings and explicit local requests need no server probe. An
+eligible inferred project on an opted-in client reads one catalog document.
+Matching validates the catalog and builds a name map in linear time and space
+in the size of its project and alias names. A catalog match without an exact
+machine override then lists the immediate children of `/projects` and reads the
+selected wiki config.
+
 ### `version`
 
 `version` resolves the current CLI tag from `METABRAIN_VERSION` or the bundled

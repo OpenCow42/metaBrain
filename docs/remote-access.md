@@ -101,8 +101,11 @@ apply it through the same endpoint.
 
 For Codex and Claude Code, [configure shared wikis on each client](skills.md#use-the-same-wikis-on-several-machines)
 with `~/.metabrain/remote.metabrain`. This optional skill setting can select
-different servers for a personal profile and a team wiki. It leaves ordinary
-CLI selection and the local store unchanged.
+different servers for a personal profile and a team wiki. It can also discover
+canonical project roots on one opted-in server using the
+[project catalog](../skills/metabrain-wiki-cli/references/remote.md#register-shared-projects).
+The skills use the existing get and list requests for discovery. Ordinary CLI
+selection and the local store are unchanged.
 
 ## API and recovery
 

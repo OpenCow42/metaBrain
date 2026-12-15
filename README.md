@@ -28,7 +28,7 @@ to read the note. The store lives in `.metabrain/` in that directory.
 Install the skills in your project to set up a wiki, save decisions, and
 answer questions with citations to the original notes. You can also create a
 personal profile wiki to consult across projects. On multiple machines,
-[select shared wikis by root](docs/skills.md#use-the-same-wikis-on-several-machines),
+[look up shared projects in one server catalog](docs/skills.md#use-the-same-wikis-on-several-machines),
 compare local copies with the server, and consolidate their knowledge.
 
 **[Set up the Codex and Claude Code skills][skills]**
