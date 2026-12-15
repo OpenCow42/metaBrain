@@ -1,0 +1,174 @@
+name: Build metaBrain 1.10.0 release packages
+on:
+  push:
+    branches: [codex/build-1.10.0]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    container: swift:6.3.2-noble
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and verify both package formats
+        run: |
+          set -euo pipefail
+          apt-get update -qq
+          apt-get install -y -qq dpkg-dev python3 ripgrep curl openssl proot
+          apt-get download caddy
+          dpkg-deb -x caddy_*.deb /tmp/caddy-tools
+          export PATH="/tmp/caddy-tools/usr/bin:$PATH"
+          bash .github/scripts/verify-release-linux.sh 2f49de8c4ed0c8703752938578ac55b88649ee7b | tee build.log
+          work=$(sed -n 's/^BUILD_DIR=//p' build.log)
+          mkdir -p validated
+          cp "$work"/dist/*.tar.gz* "$work"/dist/*.deb* validated/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-metabrain-1.10.0-ubuntu-${{ matrix.arch }}
+          path: validated/
+          if-no-files-found: error
+          retention-days: 3
+
+  ubuntu26:
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:26.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-metabrain-1.10.0-ubuntu-${{ matrix.arch }}
+          path: validated
+      - name: Install and verify packages without Swift
+        run: |
+          set -euo pipefail
+          apt-get update -qq
+          apt-get install -y -qq ca-certificates python3 curl
+          bash .github/scripts/smoke-linux-packages.sh "${{ matrix.arch }}" "$PWD/validated"
+
+  arm64-https:
+    needs: verify
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-metabrain-1.10.0-ubuntu-arm64
+          path: validated
+      - name: Verify the packaged client in a disposable trust environment
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          apt-get download caddy
+          dpkg-deb -x caddy_*.deb /tmp/caddy-tools
+          export PATH="/tmp/caddy-tools/usr/bin:$PATH"
+          cd validated
+          sha256sum -c metabrain_1.10.0_arm64.deb.sha256
+          dpkg-deb -x metabrain_1.10.0_arm64.deb package
+          git fetch https://github.com/OpenCow42/metaBrain.git 2f49de8c4ed0c8703752938578ac55b88649ee7b --depth 1
+          git show 2f49de8c4ed0c8703752938578ac55b88649ee7b:Scripts/test-remote-access.py > fixture.py
+          docker pull swift:6.3.2-noble
+          python3 ../.github/scripts/arm64-https.py --bin-dir package/usr/bin
+
+  windows:
+    if: contains(github.event.head_commit.message, '[linux only]') == false
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Swift and build the pinned source
+        shell: pwsh
+        run: |
+          . ./.github/scripts/install-swift.ps1
+          ./.github/scripts/build-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-1.10.0
+          path: validated/
+          if-no-files-found: error
+          retention-days: 3
+  windows-clean:
+    needs: windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-1.10.0
+          path: validated
+      - name: Verify the portable archive on a fresh machine
+        shell: pwsh
+        run: ./.github/scripts/smoke-windows.ps1
+
+  apt-metadata:
+    needs: verify
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: verified-metabrain-1.10.0-ubuntu-*
+          path: validated
+          merge-multiple: true
+      - name: Generate APT indexes for both architectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq dpkg-dev apt-utils
+          git clone --quiet --depth 1 https://github.com/OpenCow42/apt-repo.git apt-repo
+          git -C apt-repo rev-parse HEAD > apt-base.txt
+          cd validated
+          sha256sum -c metabrain_1.10.0_amd64.deb.sha256 metabrain_1.10.0_arm64.deb.sha256
+          cp metabrain_1.10.0_{amd64,arm64}.deb ../apt-repo/pool/main/m/metabrain/
+          cd ../apt-repo
+          for suite in ubuntu24.04 ubuntu26.04 stable; do
+            for arch in amd64 arm64; do
+              index="dists/$suite/main/binary-$arch"
+              dpkg-scanpackages --arch "$arch" pool > "$index/Packages"
+              gzip -n -kf "$index/Packages"
+              grep -Fxq "Filename: pool/main/m/metabrain/metabrain_1.10.0_$arch.deb" "$index/Packages"
+            done
+            mv "dists/$suite/Release" "../previous-Release.$suite"
+            apt-ftparchive release "dists/$suite" > "../Release.$suite"
+            mv "../Release.$suite" "dists/$suite/Release"
+          done
+          tar -czf ../apt-indexes-1.10.0.tar.gz dists
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apt-metadata-1.10.0
+          path: |
+            apt-base.txt
+            apt-indexes-1.10.0.tar.gz
+          if-no-files-found: error
+          retention-days: 3
