@@ -5,8 +5,10 @@
     "team": {"server": "https://team.example.com", "tokenFile": "~/.config/metabrain/team.token"}
   },
   "personal": "/personal",
+  "sharedProjects": {"remote": "team"},
   "projects": {
     "/personal": {"remote": "mine"},
+    "/software-portfolio": {"remote": "team"},
     "/projects/atlas": {"remote": "team", "default": "remote"},
     "/projects/lab": {"remote": "team", "default": "local"}
   }

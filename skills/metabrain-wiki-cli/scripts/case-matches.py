@@ -5,6 +5,9 @@ import argparse
 import json
 import sys
 
+sys.dont_write_bytecode = True
+from connection import name_key
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -16,8 +19,8 @@ def main():
         rows = json.load(sys.stdin)
         if not isinstance(rows, list):
             raise ValueError("expected an array from mb list --format json")
-        folded = args.name.casefold()
-        matches = [row["path"] for row in rows if row["name"].casefold() == folded]
+        folded = name_key(args.name)
+        matches = [row["path"] for row in rows if name_key(row["name"]) == folded]
         print(json.dumps(matches, ensure_ascii=False))
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         parser.exit(1, f"Unable to read directory listing: {error}\n")
