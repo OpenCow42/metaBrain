@@ -466,6 +466,141 @@ class SkillsTest(unittest.TestCase):
                 self.assertNotIn("must-not-run", result.stderr)
 
     @unittest.skipIf(os.name == "nt", "Disposable executable uses a Unix shebang")
+    def test_installed_skills_resolve_the_same_shared_catalog(self):
+        info, common = self.fixture("initialized")
+        remote = [*common, "--no-server"]
+        root = info["project"]
+        catalog = "/projects/_catalog.json"
+        home = self.work / "home"
+        config = home / ".metabrain/remote.metabrain"
+        config.parent.mkdir(parents=True)
+        settings = {
+            "version": 1, "personal": "/projects/Private/profile",
+            "remotes": {
+                "team": {"server": "https://team.example.com", "tokenFile": "~/team token"},
+                "other": {"server": "https://other.example.com", "tokenFile": "~/other token"},
+            },
+            "projects": {"/software-portfolio": {"remote": "team"}},
+            "sharedProjects": {"remote": "team"},
+        }
+
+        def configure():
+            config.write_text(json.dumps(settings), encoding="utf-8")
+
+        def register(projects):
+            self.mb(remote, "put", catalog, json.dumps({"version": 1, "projects": projects}))
+
+        register({root: ["Desk Review", "Café", "retired-review"]})
+        configure()
+        self.install("--apply")
+        log = self.work / "requests"
+        shim = self.work / "catalog-mb"
+        pin = ["--server", "https://team.example.com", "--token-file", str(home / "team token")]
+        shim.write_text(f"""#!/usr/bin/env python3
+import os, sys
+args = sys.argv[1:]
+if args[:4] != {pin!r} or args[4] not in ("get", "list") or args[-2:] != ["--format", "json"]:
+    sys.exit("unexpected connection or command")
+with open({str(log)!r}, "a", encoding="utf-8") as log:
+    log.write(" ".join(args[4:-2]) + "\\n")
+os.execv({remote[0]!r}, {remote!r} + args[4:])
+""", encoding="utf-8")
+        shim.chmod(0o700)
+
+        def resolve(*args, host=".agents", error=None, mb=shim):
+            script = self.work / host / "skills/metabrain-wiki-cli/scripts/connection.py"
+            result = subprocess.run([sys.executable, str(script), "--mb", str(mb), *args],
+                                    cwd=self.work, env=dict(os.environ, HOME=str(home), USERPROFILE=str(home)),
+                                    capture_output=True, text=True)
+            if error is not None:
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertNotIn("invalid-test-credential", result.stderr)
+                self.assertFalse(result.stdout)
+                return
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+
+        selection = {"project": root, "target": "remote", "remote": "team", "options": pin}
+        before = self.project_snapshot(remote, root)
+        for host, names in ((".agents", ["Storage-Review", "DESK REVIEW"]),
+                            (".claude", ["Cafe\u0301", "retired-review"])):
+            for name in names:
+                self.assertEqual(resolve("--project", "/projects/" + name, host=host), selection)
+        self.assertEqual(log.read_text().splitlines(), [
+            f"get {catalog}", "list /projects", f"get {root}/_wiki/config.json",
+        ] * 4)
+        self.assertEqual(self.project_snapshot(remote, root), before)
+
+        token = home / "team token"
+        token.write_text("invalid-test-credential", encoding="utf-8")
+        token.chmod(0o600)
+        resolve("--project", root, mb=MB, error="token file")
+
+        log.unlink()
+        alias = "/projects/Desk Review"
+        self.assertEqual(resolve("--project", alias, "--target", "local"),
+                         {"project": alias, "target": "local"})
+        for path in ("/projects", catalog, root + "/notes", "/other", "/projects/private"):
+            self.assertEqual(resolve("--project", path), {"project": path, "target": "local"})
+        self.assertEqual(resolve("--personal")["project"], settings["personal"])
+        self.assertEqual(resolve("--project", "/software-portfolio")["remote"], "team")
+        self.assertFalse(log.exists())
+
+        settings["projects"][root] = {"remote": "other", "default": "local"}
+        configure()
+        self.assertEqual(resolve("--project", root), {"project": root, "target": "local"})
+        self.assertFalse(log.exists())
+        self.assertEqual(resolve("--project", alias), {"project": root, "target": "local"})
+        self.assertEqual(resolve("--project", alias, "--target", "remote")["remote"], "other")
+        self.assertEqual(resolve("--project", "/projects/Storage-Review"),
+                         {"project": root, "target": "local"})
+        self.assertEqual(log.read_text().splitlines(), [f"get {catalog}"] * 3)
+        settings["projects"][alias] = {"remote": "team"}
+        configure()
+        self.assertEqual(resolve("--project", alias)["project"], alias)
+        self.assertEqual(log.read_text().splitlines(), [f"get {catalog}"] * 3)
+        del settings["projects"][root], settings["projects"][alias]
+        configure()
+
+        unknown = "/projects/Unknown"
+        self.assertEqual(resolve("--project", unknown), {
+            "project": unknown, "target": "local", "registration": "unregistered",
+        })
+        resolve("--project", unknown, "--target", "remote", error="unregistered")
+
+        register({"/projects/Retired": []})
+        resolve("--project", "/projects/Retired", error="has no exact wiki folder")
+        register({"/projects/Storage-Review": []})
+        resolve("--project", root, error="has no exact wiki folder")
+        register({"/projects/Private": ["owner"]})
+        resolve("--project", "/projects/owner", error="overlaps the configured personal wiki")
+        for projects in ({root: ["Legacy"], "/projects/Other": ["legacy"]},
+                         {root: [], "/projects/Storage-Review": []}):
+            register(projects)
+            resolve("--project", root, error="ambiguous project names")
+        for projects in ({"/software-portfolio": []}, {root: ["../elsewhere"]},
+                         {catalog: []}, {root: "alias"}):
+            register(projects)
+            resolve("--project", root, error="expected exact /projects roots")
+        for body in ("{", '{"version": 1, "version": 1, "projects": {}}'):
+            self.mb(remote, "put", catalog, body)
+            resolve("--project", root, error=catalog)
+
+        register({root: []})
+        self.mb(remote, "delete", root + "/_wiki/config.json")
+        resolve("--project", root, error=f"{root}/_wiki/config.json")
+        self.mb(remote, "put", root + "/_wiki/config.json", '{"version":1,"mode":"invalid"}')
+        resolve("--project", root, error="expected wiki configuration")
+        self.mb(remote, "put", "/projects/Storage-Review/notes/example.md", "conflict")
+        resolve("--project", root, error="ambiguous shared project folders")
+        self.mb(remote, "delete", catalog)
+        resolve("--project", root, error=catalog)
+        settings["sharedProjects"] = {"remote": "unknown"}
+        configure()
+        resolve("--project", root, error="sharedProjects needs a known remote")
+
+    @unittest.skipIf(os.name == "nt", "Disposable executable uses a Unix shebang")
     def test_pinned_remote_helpers_and_live_consolidation(self):
         # A strict CLI adapter checks every pin and directs HTTPS calls to a second
         # disposable database. Actual TLS is exercised by test-remote-access.py.

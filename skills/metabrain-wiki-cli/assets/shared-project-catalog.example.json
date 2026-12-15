@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "projects": {
+    "/projects/atlas": [],
+    "/projects/NorthStar": ["north-star", "old-observatory"]
+  }
+}

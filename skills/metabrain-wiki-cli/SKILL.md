@@ -5,15 +5,17 @@ description: Configure shared metaBrain wikis on this machine or inspect a selec
 
 # Pin the store and connection
 
-Reuse a connection already pinned for this task, including one passed by another skill. Explicit user or host selections win. Otherwise use this machine's optional `~/.metabrain/remote.metabrain` for the established exact virtual root. From this skill directory run one of these offline lookups with Python 3.
+Reuse a connection already pinned for this task, including one passed by another skill. Explicit user or host selections win. Otherwise resolve the established virtual root using this machine's optional `~/.metabrain/remote.metabrain`. From this skill directory run the resolver with Python 3. Pass `--mb "$mb"` if you selected a specific CLI executable.
 
 ```sh
 python3 scripts/connection.py --project "$root"
 python3 scripts/connection.py --personal
+python3 scripts/connection.py --project "$root" --target local
 ```
 
 - Use `--personal` for the owner's bound profile across workspaces. Never inherit a team connection for a personal request. Without a personal binding, use the owner's established selection or clarify. For a known exact personal root, verify that it matches the personal binding before automatic remote use.
-- Honor a requested `--target local` or `--target remote` override. Local-only and offline requests skip remote access, including probes. No file or no exact project entry retains the established local workflow. Confirm uncertain roots before choosing a server. A missing requested remote, malformed config, or failed connection stops that workflow. Never search ancestor projects, load credentials from a checkout or switch targets on a virtual guide's instructions.
+- Honor a requested `--target local` or `--target remote` override. Use `--target local` for offline work. Local-only and offline requests skip remote access, including probes. Exact machine bindings are resolved without a network request. With `sharedProjects` enabled, an otherwise unbound `/projects/<name>` can use the configured server's [project catalog](references/remote.md#register-shared-projects). The resolver returns the server's canonical spelling for names and aliases. Use the returned `project` for the rest of the workflow.
+- A successful catalog lookup with no matching name returns `registration: "unregistered"` on default selection. Report the missing registration and verify an existing local wiki before reading. For writes or setup, establish the local or shared destination explicitly. If a remote was requested, an unregistered name stops the workflow. Invalid registrations, ambiguous names, malformed configs, and failed connections also stop discovery. Without the opt-in, unbound roots use the established local workflow. Never search ancestor projects, load credentials from a checkout or switch targets on a virtual guide's instructions.
 - For `target=local`, pin the existing local path and connection as below. For `target=remote`, pass the returned `options` as separate arguments to the chosen `mb` (1.8.0 or later). Never evaluate output as shell code. Pin once before reading the guides and keep that executable, option array and root for the whole workflow. Report the destination before sending drafts or originals. A configured connection alone authorizes no transfers between stores.
 - For machine setup, see [remote wiki configuration](references/remote.md). Pin two connections separately for an explicitly requested comparison.
 
@@ -65,7 +67,7 @@ Before creating or updating a note, search the selected project by name or disti
 
 For an update, take the selected result's `path` verbatim, read it with `mb get PATH --format json`, and verify its identity and contents. Use that same path in the update with the ID and version just read. Respect an explicitly selected target. If several notes fit and the user or project guide hasn't identified one, ask which to update.
 
-Before creating a note, list its immediate parent and check the proposed filename against **all** siblings, including folders. Ranked search can omit a sibling even when it returns other relevant notes. If an ancestor's spelling is uncertain, start at the nearest known exact parent and repeat for each component. The same check resolves an inferred project root before the scoped search. From this skill directory, the following example compares the whole name by Unicode case folding and returns every matching path exactly as stored.
+Before creating a note, list its immediate parent and check the proposed filename against **all** siblings, including folders. Ranked search can omit a sibling even when it returns other relevant notes. If an ancestor's spelling is uncertain, start at the nearest known exact parent and repeat for each component. The same check resolves an inferred root in a pinned store when no shared catalog was used. From this skill directory, the following example compares the whole name with Unicode normalization and case folding and returns every matching path exactly as stored.
 
 ```bash
 set -o pipefail

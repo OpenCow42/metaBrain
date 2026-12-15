@@ -70,7 +70,9 @@ enum MetaBrainAgentGuide {
 
         If the metaBrain skills are installed in your agent, start with `$metabrain-wiki` in Codex or `/metabrain-wiki` in Claude Code. Give it the virtual project root, such as `/projects/atlas`. It checks for project configuration, a project index, and a recent-activity note. For an existing project, it identifies occupied paths and applies missing setup when requested. A preview request returns proposed changes. Read the store and project guidance before proposing changes.
 
-        The bundled skills can select a shared wiki using an exact root in this machine’s optional `~/.metabrain/remote.metabrain`. Use `metabrain-wiki-cli` to resolve it. Explicit selections take precedence. Keep personal and team wikis separately bound. Ordinary `mb` commands do not read this file. Keep the same connection and project root through verification. If the remote fails, stop and report it. Keep the wiki's operation entry with the changes it describes in the reviewed operation.
+        Use `metabrain-wiki-cli` to resolve the wiki and keep the returned root and connection through verification. The optional `~/.metabrain/remote.metabrain` supports exact bindings and opt-in `sharedProjects` discovery from the server’s `/projects/_catalog.json`. Use the canonical spelling returned for project names and aliases. Explicit selections and exact bindings take precedence. Select local access explicitly when offline, and report a failed remote lookup before proceeding. Keep personal and team wikis separately bound. Ordinary `mb` commands do not read this file.
+
+        For a new shared wiki, select its exact `/projects/<name>` root and server, set it up, then have the operator register it in the server catalog. Keep project decisions, research, notes, and evidence under that root and cross-project navigation under a separately bound `/software-portfolio` wiki. Keep the wiki's operation entry with the changes it describes in the reviewed operation.
 
         Ask the wiki skill to enable autonomous maintenance for a project. Its project guide records the scope. On ingest the agent follows the catalog and evidence, updates affected summaries and navigation in one versioned operation, and records the reason. Ask what changed to inspect retained revisions, or ask to undo an operation to prepare a compensating edit. Pause maintenance through the same skill.
 
@@ -84,6 +86,6 @@ enum MetaBrainAgentGuide {
 
         Use `mb man search` for CLI options. Use `mb ensure-guide` to install this guide in an existing store that lacks it.
         """ + "\n",
-        metadata: ["guide-revision": "14"]
+        metadata: ["guide-revision": "15"]
     )
 }
