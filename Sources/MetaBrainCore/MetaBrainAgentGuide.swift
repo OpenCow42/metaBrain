@@ -34,6 +34,14 @@ enum MetaBrainAgentGuide {
 
         ## 3. Save durable findings and link their sources
 
+        ### Keep text formats and paths consistent
+
+        When storing data in Markdown or other text files, follow the project's conventions. Check the project guide, index and similar records first. If the format is unclear, document it in the project guide or link to the existing specification. Keep the detail proportional to the work. A short rule and one example may suffice.
+
+        Make it clear where each kind of record belongs, how to name it, which fields or sections it needs, and when to update an existing record or create and index a new one. For example, if the index points to `notes/deployment.md`, add a deployment clarification there using the existing headings. Reuse the exact path so different agents maintain one record. In a read-only task, suggest missing guidance without writing it.
+
+        ### Record findings and evidence
+
         Record decisions, findings, dates, and sources under descriptive `.md` paths. Use `--markdown` to index an extensionless note. Add tags and metadata with `--tag` and `--meta` or with simple YAML properties. Keep credentials and transient logs out of the store.
 
         ```sh
@@ -86,6 +94,6 @@ enum MetaBrainAgentGuide {
 
         Use `mb man search` for CLI options. Use `mb ensure-guide` to install this guide in an existing store that lacks it.
         """ + "\n",
-        metadata: ["guide-revision": "15"]
+        metadata: ["guide-revision": "16"]
     )
 }

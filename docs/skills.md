@@ -95,6 +95,20 @@ The preview proposes missing documents, preserves existing project content and c
 
 For read-only evidence, invoke the CLI skill and specify the same store and project. It lists or searches within the selected project and reopens a versioned reference before quoting. [Reviewed project operations](wiki-operations.md#commit-related-notes-together) · [Evidence reads](evidence.md#find-and-reopen-evidence)
 
+## Keep text formats and paths consistent
+
+Use the project guide or a specification it links to for Markdown and other text
+records. A new wiki index links to existing guidance or gives a short example.
+For instance, a Generic wiki could keep one decision per `decisions/<topic>.md`
+with a date, rationale and sources. Update the same page when that decision
+changes and link a new topic from the index. Other projects can choose different
+formats and levels of detail.
+
+The skills check the index and similar records before choosing a location.
+Setup preserves existing guides and indexes. When guidance is missing, agents
+document it within the authorized scope or propose it for review. See
+[project conventions](../skills/metabrain-wiki-cli/SKILL.md#follow-project-conventions).
+
 ## Autonomous maintenance
 
 Ask the wiki skill to enable maintenance for a project and describe any protected pages or sections. The skill records the scope in the virtual project guide. Supplying an original then authorizes updating the relevant topic pages, evidence, catalog and activity as one operation. Ask to pause or narrow maintenance to update the same guide. Audits and previews remain read-only. [Maintenance workflow](../skills/metabrain-wiki/references/maintenance.md)
