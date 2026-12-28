@@ -34,6 +34,10 @@ missing `/AGENTS.md`. Concurrent calls create a single version. If the guide
 already exists, the command preserves its ID, body, and history. Read it with
 `mb get /AGENTS.md`. The `mb(1)` manual also points to that store-specific guide.
 
+The default guide asks agents to follow and document [project conventions](skills.md#keep-text-formats-and-paths-consistent)
+for Markdown and other text records. To adopt this guidance in an existing
+guide, review and edit that document explicitly.
+
 ## Write and browse notes
 
 Record a date, the decision or finding, and where it came from. Tags and metadata

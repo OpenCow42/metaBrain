@@ -57,6 +57,16 @@ the same store and endpoint. If approval is unavailable or the probe still
 fails, report the connection result and whether the document lookup was
 verified.
 
+# Follow project conventions
+
+When a project stores data in Markdown or other text files, use a consistent format that another agent can find and follow. Read the project guide, index and a comparable record. Follow any linked specification. Search for the topic and reuse its exact path before suggesting a new one. Use the [filing mode](../metabrain-wiki-mode/SKILL.md) for new records where the project leaves the choice open.
+
+Document missing conventions in one place in the project. Prefer the existing guide or a specification linked from it. If there is no guide, use a short section in the project index. Choose the detail the project needs. For each recurring record type, make clear where it belongs, how to name it, which fields or sections matter, and when to update, create and index a record. A single example can cover a simple workflow.
+
+> Keep deployment instructions in `notes/deployment.md`. Update the relevant environment heading with the steps and verification date. Link the page once from the project index.
+
+Preserve established exceptions. If competing conventions leave the destination or format ambiguous, show the alternatives and ask which applies. In a preview or outside the permitted write scope, propose the rule without editing anything.
+
 # Discover the stored spelling
 
 Before creating or updating a note, search the selected project by name or distinctive topic words. Search terms are case-insensitive. The `--path-prefix` filter is case-sensitive, so use the project's verified spelling and trailing slash.
