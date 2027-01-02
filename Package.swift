@@ -51,7 +51,7 @@ let packageDependencies: [Package.Dependency] = [
         from: "1.2.0"
     ),
     .package(
-        url: "git@github.com:OpenCow42/swift-leveldb.git",
+        url: "https://github.com/OpenCow42/swift-leveldb.git",
         revision: "1.23"
     )
 ] + benchmarkDependencies

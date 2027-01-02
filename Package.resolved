@@ -58,7 +58,7 @@
     {
       "identity" : "swift-leveldb",
       "kind" : "remoteSourceControl",
-      "location" : "git@github.com:OpenCow42/swift-leveldb.git",
+      "location" : "https://github.com/OpenCow42/swift-leveldb.git",
       "state" : {
         "branch" : "1.23",
         "revision" : "1d9531151b6dd6ef848fbeb176df4defda34d125"
